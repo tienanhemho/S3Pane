@@ -1,29 +1,60 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
 using S3Pane.App.Services;
 using S3Pane.Core.Abstractions;
 using S3Pane.Core.Models;
+using S3Pane.Core.Utilities;
 
 namespace S3Pane.App.ViewModels;
 
 public sealed partial class EditableAclGrantRow : ObservableObject
 {
+    public IReadOnlyList<string> AvailablePermissions => S3AclPermissions.All;
+    public ICommand? RemoveCommand { get; set; }
+
     [ObservableProperty] private string _granteeType = "Group";
     [ObservableProperty] private string _granteeDisplay = "Everyone (Public)";
-    [ObservableProperty] private string _granteeIdOrUri = "http://acs.amazonaws.com/groups/global/AllUsers";
-    [ObservableProperty] private string _permission = "READ";
+
+    private string _granteeIdOrUri = "http://acs.amazonaws.com/groups/global/AllUsers";
+    public string GranteeIdOrUri
+    {
+        get => _granteeIdOrUri;
+        set => SetProperty(ref _granteeIdOrUri, value ?? string.Empty);
+    }
+
+    private string _permission = "READ";
+    public string Permission
+    {
+        get => _permission;
+        set
+        {
+            // Ignore transient null/empty values pushed by Avalonia ComboBox during template attach/detach
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            SetProperty(ref _permission, value.Trim().ToUpperInvariant());
+        }
+    }
 
     public static EditableAclGrantRow FromModel(AclGrantItem item) => new()
     {
-        GranteeType = item.GranteeType,
-        GranteeDisplay = item.GranteeDisplay,
-        GranteeIdOrUri = item.GranteeIdOrUri,
-        Permission = item.Permission
+        GranteeType = item.GranteeType ?? string.Empty,
+        GranteeDisplay = item.GranteeDisplay ?? string.Empty,
+        GranteeIdOrUri = item.GranteeIdOrUri ?? string.Empty,
+        Permission = string.IsNullOrWhiteSpace(item.Permission) ? "READ" : item.Permission.Trim().ToUpperInvariant()
     };
 
-    public AclGrantItem ToModel() => new(GranteeType.Trim(), GranteeDisplay.Trim(), GranteeIdOrUri.Trim(), Permission.Trim());
+    public AclGrantItem ToModel() => new(
+        (GranteeType ?? string.Empty).Trim(),
+        (GranteeDisplay ?? string.Empty).Trim(),
+        (GranteeIdOrUri ?? string.Empty).Trim(),
+        (Permission ?? string.Empty).Trim());
 }
 
 public sealed partial class PermissionsToolViewModel : Tool
@@ -36,6 +67,7 @@ public sealed partial class PermissionsToolViewModel : Tool
     private S3ObjectItem? _currentItem;
     private ObjectAclInfo? _lastAcl;
     private string? _loadedTargetKey;
+    private bool _suppressRowNotifications;
 
     public IReadOnlyList<string> CannedAcls => S3CannedAclNames.All;
     public IReadOnlyList<string> AclPermissions => S3AclPermissions.All;
@@ -103,7 +135,7 @@ public sealed partial class PermissionsToolViewModel : Tool
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
-        Grants.Clear();
+        ClearGrantRows();
         OwnerDisplay = string.Empty;
         _lastAcl = null;
         CanSaveGrants = false;
@@ -147,10 +179,16 @@ public sealed partial class PermissionsToolViewModel : Tool
 
             foreach (var g in acl.Grants)
             {
-                Grants.Add(EditableAclGrantRow.FromModel(g));
+                AddGrantRow(EditableAclGrantRow.FromModel(g));
             }
 
-            StatusBanner = $"[{account.Alias}] {item.BucketName}/{item.Key}  •  {Grants.Count} grant(s)";
+            var detectedCanned = S3PathHelper.DetectEquivalentCannedAcl(acl);
+            SyncCannedAclSelection(detectedCanned ?? "private");
+
+            var aclLabel = detectedCanned is not null
+                ? $"{detectedCanned} ({Grants.Count} grant(s))"
+                : $"custom ({Grants.Count} grant(s))";
+            StatusBanner = $"[{account.Alias}] {item.BucketName}/{item.Key}  •  {aclLabel}";
         }
         catch (OperationCanceledException)
         {
@@ -214,19 +252,126 @@ public sealed partial class PermissionsToolViewModel : Tool
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void AddPublicReadGrant()
     {
-        Grants.Add(new EditableAclGrantRow
+        var alreadyHasPublicRead = Grants.Any(g =>
+            (g.GranteeIdOrUri ?? string.Empty).Trim().EndsWith("/AllUsers", StringComparison.OrdinalIgnoreCase) &&
+            (g.Permission ?? string.Empty).Trim().Equals("READ", StringComparison.OrdinalIgnoreCase));
+        if (alreadyHasPublicRead)
         {
-            GranteeType = "Group",
-            GranteeDisplay = "Everyone (Public)",
-            GranteeIdOrUri = "http://acs.amazonaws.com/groups/global/AllUsers",
-            Permission = "READ"
-        });
+            StatusBanner = "Everyone (Public) READ grant is already in the list — click 'Save Grants' to apply.";
+            return;
+        }
+
+        _suppressRowNotifications = true;
+        try
+        {
+            AddGrantRow(new EditableAclGrantRow
+            {
+                GranteeType = "Group",
+                GranteeDisplay = "Everyone (Public)",
+                GranteeIdOrUri = "http://acs.amazonaws.com/groups/global/AllUsers",
+                Permission = "READ"
+            });
+        }
+        finally
+        {
+            _suppressRowNotifications = false;
+        }
+
+        MarkGrantsDirtyAndSyncPreset();
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void RemoveGrant(EditableAclGrantRow? row)
     {
-        if (row is not null) Grants.Remove(row);
+        if (row is null)
+        {
+            return;
+        }
+
+        bool removed;
+        _suppressRowNotifications = true;
+        try
+        {
+            row.PropertyChanged -= OnGrantRowPropertyChanged;
+            removed = Grants.Remove(row);
+        }
+        finally
+        {
+            _suppressRowNotifications = false;
+        }
+
+        if (removed)
+        {
+            MarkGrantsDirtyAndSyncPreset();
+        }
+    }
+
+    private void ClearGrantRows()
+    {
+        _suppressRowNotifications = true;
+        try
+        {
+            foreach (var row in Grants)
+            {
+                row.PropertyChanged -= OnGrantRowPropertyChanged;
+            }
+
+            Grants.Clear();
+        }
+        finally
+        {
+            _suppressRowNotifications = false;
+        }
+    }
+
+    private void AddGrantRow(EditableAclGrantRow row)
+    {
+        row.RemoveCommand = RemoveGrantCommand;
+        row.PropertyChanged += OnGrantRowPropertyChanged;
+        Grants.Add(row);
+    }
+
+    private void OnGrantRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_suppressRowNotifications || IsLoading)
+        {
+            return;
+        }
+
+        MarkGrantsDirtyAndSyncPreset();
+    }
+
+    private void SyncCannedAclSelection(string? detectedPreset)
+    {
+        if (string.IsNullOrWhiteSpace(detectedPreset))
+        {
+            return;
+        }
+
+        var match = CannedAcls.FirstOrDefault(c => c.Equals(detectedPreset, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+        {
+            SelectedCannedAcl = match;
+        }
+    }
+
+    private void MarkGrantsDirtyAndSyncPreset()
+    {
+        if (IsLoading || _currentAccount is null || _currentItem is null || _lastAcl is null)
+        {
+            return;
+        }
+
+        var draftAcl = new ObjectAclInfo(
+            _lastAcl.OwnerDisplayName,
+            _lastAcl.OwnerId,
+            Grants.Select(g => g.ToModel()).ToList());
+
+        var detected = S3PathHelper.DetectEquivalentCannedAcl(draftAcl);
+        SyncCannedAclSelection(detected);
+
+        var presetLabel = detected ?? "custom";
+        StatusBanner = $"Unsaved changes  •  {Grants.Count} grant(s) ({presetLabel}) — click 'Save Grants' to apply";
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]

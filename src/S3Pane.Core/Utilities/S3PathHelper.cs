@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using S3Pane.Core.Models;
 
 namespace S3Pane.Core.Utilities;
 
@@ -340,6 +341,266 @@ public static partial class S3PathHelper
         }
 
         return sb.ToString();
+    }
+
+    public static bool IsKnownBinaryExtension(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        var ext = Path.GetExtension(key);
+        if (string.IsNullOrEmpty(ext))
+        {
+            return false;
+        }
+
+        return ext.ToLowerInvariant() switch
+        {
+            ".mp4" or ".m4v" or ".mov" or ".mkv" or ".avi" or ".webm" or ".wmv" or ".flv" or ".mpeg" or ".mpg" or
+            ".mp3" or ".wav" or ".flac" or ".ogg" or ".aac" or ".m4a" or ".opus" or ".wma" or
+            ".zip" or ".rar" or ".7z" or ".tar" or ".gz" or ".tgz" or ".bz2" or ".xz" or ".zst" or ".lz4" or
+            ".pdf" or ".doc" or ".docx" or ".docm" or ".xls" or ".xlsx" or ".xlsm" or ".ppt" or ".pptx" or ".odt" or ".ods" or
+            ".exe" or ".dll" or ".msi" or ".msix" or ".sys" or ".so" or ".dylib" or ".bin" or ".dat" or ".iso" or ".img" or ".dmg" or ".pkg" or ".deb" or ".rpm" or ".apk" or ".ipa" or ".wasm" or
+            ".parquet" or ".avro" or ".orc" or ".sqlite" or ".sqlite3" or ".db" or ".mdb" or ".bak" or
+            ".ttf" or ".otf" or ".woff" or ".woff2" or ".psd" or ".ai" or ".sketch" or ".fig" => true,
+            _ => false
+        };
+    }
+
+    public static string DetectMagicSignature(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return "Empty (0 bytes)";
+        }
+
+        if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
+            bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A)
+        {
+            return "PNG Image (89 50 4E 47)";
+        }
+
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+        {
+            return "JPEG Image (FF D8 FF)";
+        }
+
+        if (bytes.Length >= 6 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'8')
+        {
+            return "GIF Image (GIF87a/89a)";
+        }
+
+        if (bytes.Length >= 12 && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F' &&
+            bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
+        {
+            return "WebP Image (RIFF/WEBP)";
+        }
+
+        if (bytes.Length >= 12 && bytes[4] == (byte)'f' && bytes[5] == (byte)'t' && bytes[6] == (byte)'y' && bytes[7] == (byte)'p')
+        {
+            var brand = Encoding.ASCII.GetString(bytes.Slice(8, 4)).Trim();
+            return brand.StartsWith("avif", StringComparison.OrdinalIgnoreCase) || brand.StartsWith("heic", StringComparison.OrdinalIgnoreCase)
+                ? $"AVIF / HEIF Image (ftyp {brand})"
+                : $"ISO Media / MP4 / MOV (ftyp {brand})";
+        }
+
+        if (bytes.Length >= 5 && bytes[0] == (byte)'%' && bytes[1] == (byte)'P' && bytes[2] == (byte)'D' && bytes[3] == (byte)'F' && bytes[4] == (byte)'-')
+        {
+            return "PDF Document (%PDF-)";
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] is 0x03 or 0x05 or 0x07 && bytes[3] is 0x04 or 0x06 or 0x08)
+        {
+            return "ZIP Archive / Office OOXML / JAR (PK)";
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B)
+        {
+            return "GZip Compressed Archive (1F 8B)";
+        }
+
+        if (bytes.Length >= 6 && bytes[0] == 0x37 && bytes[1] == 0x7A && bytes[2] == 0xBC && bytes[3] == 0xAF && bytes[4] == 0x27 && bytes[5] == 0x1C)
+        {
+            return "7-Zip Archive (7z)";
+        }
+
+        if (bytes.Length >= 7 && bytes[0] == 0x52 && bytes[1] == 0x61 && bytes[2] == 0x72 && bytes[3] == 0x21 && bytes[4] == 0x1A && bytes[5] == 0x07)
+        {
+            return "RAR Archive (Rar!)";
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0x28 && bytes[1] == 0xB5 && bytes[2] == 0x2F && bytes[3] == 0xFD)
+        {
+            return "Zstandard (Zstd) Compressed Data";
+        }
+
+        if (bytes.Length >= 6 && bytes[0] == 0xFD && bytes[1] == 0x37 && bytes[2] == 0x7A && bytes[3] == 0x58 && bytes[4] == 0x5A && bytes[5] == 0x00)
+        {
+            return "XZ Compressed Stream";
+        }
+
+        if (bytes.Length >= 3 && bytes[0] == (byte)'B' && bytes[1] == (byte)'Z' && bytes[2] == (byte)'h')
+        {
+            return "BZip2 Compressed Stream (BZh)";
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == (byte)'P' && bytes[1] == (byte)'A' && bytes[2] == (byte)'R' && bytes[3] == (byte)'1')
+        {
+            return "Apache Parquet Data File (PAR1)";
+        }
+
+        if (bytes.Length >= 16 && Encoding.ASCII.GetString(bytes[..15]).Equals("SQLite format 3", StringComparison.Ordinal))
+        {
+            return "SQLite 3 Database";
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z')
+        {
+            return "Windows PE Executable / DLL (MZ)";
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0x7F && bytes[1] == (byte)'E' && bytes[2] == (byte)'L' && bytes[3] == (byte)'F')
+        {
+            return "Linux ELF Binary (7F ELF)";
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == (byte)'a' && bytes[2] == (byte)'s' && bytes[3] == (byte)'m')
+        {
+            return "WebAssembly Module (\\0asm)";
+        }
+
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            return "UTF-8 Text with BOM (EF BB BF)";
+        }
+
+        // Check if sample is all-zero (common symptom of corrupt/sparse upload)
+        var checkLen = Math.Min(bytes.Length, 64);
+        var allZero = true;
+        for (var i = 0; i < checkLen; i++)
+        {
+            if (bytes[i] != 0)
+            {
+                allZero = false;
+                break;
+            }
+        }
+
+        if (allZero)
+        {
+            return $"All-Zero Bytes (first {checkLen} bytes are 0x00)";
+        }
+
+        return "Generic Binary Data";
+    }
+
+    /// <summary>
+    /// Detects whether an ACL grant list is semantically equivalent to a standard S3 Canned ACL
+    /// (<c>private</c>, <c>public-read</c>, <c>public-read-write</c>, or <c>authenticated-read</c>).
+    /// Returns <c>null</c> for custom grants or when the object owner does not retain <c>FULL_CONTROL</c>.
+    /// </summary>
+    public static string? DetectEquivalentCannedAcl(ObjectAclInfo? acl)
+    {
+        if (acl is null || acl.Grants.Count == 0)
+        {
+            return null;
+        }
+
+        const string AllUsersUri = "http://acs.amazonaws.com/groups/global/AllUsers";
+        const string AllUsersHttpsUri = "https://acs.amazonaws.com/groups/global/AllUsers";
+        const string AuthenticatedUsersUri = "http://acs.amazonaws.com/groups/global/AuthenticatedUsers";
+        const string AuthenticatedUsersHttpsUri = "https://acs.amazonaws.com/groups/global/AuthenticatedUsers";
+
+        var ownerId = string.IsNullOrWhiteSpace(acl.OwnerId) ? string.Empty : acl.OwnerId.Trim();
+        var ownerHasFullControl = false;
+        var allUsersRead = false;
+        var allUsersWrite = false;
+        var authUsersRead = false;
+
+        foreach (var grant in acl.Grants)
+        {
+            var idOrUri = string.IsNullOrWhiteSpace(grant.GranteeIdOrUri) ? string.Empty : grant.GranteeIdOrUri.Trim();
+            var perm = string.IsNullOrWhiteSpace(grant.Permission) ? string.Empty : grant.Permission.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(idOrUri) || string.IsNullOrEmpty(perm))
+            {
+                return null;
+            }
+
+            if (idOrUri.Equals(AllUsersUri, StringComparison.OrdinalIgnoreCase) ||
+                idOrUri.Equals(AllUsersHttpsUri, StringComparison.OrdinalIgnoreCase))
+            {
+                if (perm == "READ")
+                {
+                    allUsersRead = true;
+                }
+                else if (perm == "WRITE")
+                {
+                    allUsersWrite = true;
+                }
+                else
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            if (idOrUri.Equals(AuthenticatedUsersUri, StringComparison.OrdinalIgnoreCase) ||
+                idOrUri.Equals(AuthenticatedUsersHttpsUri, StringComparison.OrdinalIgnoreCase))
+            {
+                if (perm == "READ")
+                {
+                    authUsersRead = true;
+                }
+                else
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            // Must be the object owner with FULL_CONTROL; any other canonical user, email, or group is custom.
+            if (!string.IsNullOrEmpty(ownerId) &&
+                !grant.GranteeType.Equals("Group", StringComparison.OrdinalIgnoreCase) &&
+                idOrUri.Equals(ownerId, StringComparison.OrdinalIgnoreCase) &&
+                perm == "FULL_CONTROL")
+            {
+                ownerHasFullControl = true;
+                continue;
+            }
+
+            return null;
+        }
+
+        if (!ownerHasFullControl)
+        {
+            return null;
+        }
+
+        if (!allUsersRead && !allUsersWrite && !authUsersRead)
+        {
+            return "private";
+        }
+
+        if (allUsersRead && !allUsersWrite && !authUsersRead)
+        {
+            return "public-read";
+        }
+
+        if (allUsersRead && allUsersWrite && !authUsersRead)
+        {
+            return "public-read-write";
+        }
+
+        if (!allUsersRead && !allUsersWrite && authUsersRead)
+        {
+            return "authenticated-read";
+        }
+
+        return null;
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", RegexOptions.Compiled)]

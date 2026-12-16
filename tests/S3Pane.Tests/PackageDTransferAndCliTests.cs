@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
+using System.Text;
 using S3Pane.Core.Abstractions;
 using S3Pane.Core.Models;
+using S3Pane.Infrastructure.Platform;
 using S3Pane.TransferEngine;
 using Xunit;
 
@@ -214,6 +216,63 @@ public sealed class PackageDTransferAndCliTests
         Assert.False(TransferFilterEngine.ShouldInclude("secrets.env", null, "re:[unclosed-group"));
         // Invalid regex in includePatterns does not include unmatched files
         Assert.False(TransferFilterEngine.ShouldInclude("secrets.env", "re:[unclosed-group", null));
+    }
+
+    [Fact]
+    public void CliTerminalLauncher_ResolvesPortableAndDevLayouts_AndGeneratesInjectionSafeScripts()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"s3pane-cli-launcher-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            // 1. Portable layout: s3pane-cli sits directly in appBaseDirectory
+            var portableDir = Path.Combine(tempRoot, "portable");
+            Directory.CreateDirectory(portableDir);
+            File.WriteAllText(Path.Combine(portableDir, "s3pane-cli.exe"), string.Empty);
+            File.WriteAllText(Path.Combine(portableDir, "s3pane-cli"), string.Empty);
+
+            Assert.Equal(portableDir, CliTerminalLauncher.ResolveCliDirectory(portableDir, isWindows: true));
+            Assert.Equal(portableDir, CliTerminalLauncher.ResolveCliDirectory(portableDir, isWindows: false));
+
+            // 2. Developer dotnet-run layout: src/S3Pane.App/bin/Debug/net10.0 -> finds sibling src/S3Pane.Cli/bin/Debug/net10.0
+            var devAppBin = Path.Combine(tempRoot, "repo", "src", "S3Pane.App", "bin", "Debug", "net10.0");
+            var devCliBin = Path.Combine(tempRoot, "repo", "src", "S3Pane.Cli", "bin", "Debug", "net10.0");
+            Directory.CreateDirectory(devAppBin);
+            Directory.CreateDirectory(devCliBin);
+            File.WriteAllText(Path.Combine(devCliBin, "s3pane-cli.exe"), string.Empty);
+            File.WriteAllText(Path.Combine(devCliBin, "s3pane-cli"), string.Empty);
+
+            Assert.Equal(devCliBin, CliTerminalLauncher.ResolveCliDirectory(devAppBin, isWindows: true));
+            Assert.Equal(devCliBin, CliTerminalLauncher.ResolveCliDirectory(devAppBin, isWindows: false));
+
+            // 3. PowerShell bootstrap escapes single quotes safely and encodes as UTF-16LE Base64
+            var trickyDir = @"C:\Users\O'Brien\Apps\S3Pane (Portable)";
+            var psScript = CliTerminalLauncher.BuildPowerShellBootstrapScript(trickyDir, "s3://prod/my'bucket/\r\ninjected");
+            Assert.Contains(@"C:\Users\O''Brien\Apps\S3Pane (Portable)", psScript, StringComparison.Ordinal);
+            Assert.Contains("s3://prod/my''bucket/injected", psScript, StringComparison.Ordinal);
+            Assert.DoesNotContain("\r\ninjected", psScript, StringComparison.Ordinal);
+
+            var encoded = CliTerminalLauncher.EncodePowerShellCommand(psScript);
+            var decoded = Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
+            Assert.Equal(psScript, decoded);
+
+            // 4. POSIX bootstrap (macOS / Linux) escapes single quotes safely and uses interactive shell exec
+            var unixDir = "/home/o'brien/S3Pane Portable";
+            var macScript = CliTerminalLauncher.BuildUnixBootstrapScript(unixDir, "/home/o'brien", isMacOs: true, "s3://prod/bkt/");
+            Assert.Contains("export PATH='/home/o'\\''brien/S3Pane Portable':\"$PATH\"", macScript, StringComparison.Ordinal);
+            Assert.Contains("exec \"${SHELL:-/bin/zsh}\" -i", macScript, StringComparison.Ordinal);
+
+            var linuxScript = CliTerminalLauncher.BuildUnixBootstrapScript(unixDir, "/home/o'brien", isMacOs: false);
+            Assert.Contains("exec \"${SHELL:-/bin/bash}\" -i", linuxScript, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* ignore cleanup lock */ }
+            }
+        }
     }
 
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>

@@ -50,11 +50,28 @@ public sealed partial class EditableCorsRule : ObservableObject
 
 public sealed partial class EditableLifecycleRule : ObservableObject
 {
+    public IReadOnlyList<string> AvailableStorageClasses => S3StorageClasses.All;
+
     [ObservableProperty] private string _id = "archive-rule";
     [ObservableProperty] private string _prefix = string.Empty;
     [ObservableProperty] private bool _isEnabled = true;
     [ObservableProperty] private int _transitionDays;
-    [ObservableProperty] private string _transitionStorageClass = "GLACIER";
+
+    private string _transitionStorageClass = "GLACIER";
+    public string TransitionStorageClass
+    {
+        get => _transitionStorageClass;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            SetProperty(ref _transitionStorageClass, value);
+        }
+    }
+
     [ObservableProperty] private int _expirationDays;
     [ObservableProperty] private int _noncurrentExpirationDays;
     [ObservableProperty] private int _abortMultipartDays = 7;

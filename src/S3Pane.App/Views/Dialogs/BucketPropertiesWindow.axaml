@@ -15,10 +15,10 @@
   <DockPanel Margin="14">
     <!-- Bottom Status & Close -->
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="0,10,0,0">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <ProgressBar IsIndeterminate="True" Width="60" Height="4" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding StatusMessage}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </StackPanel>
+      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,12,0">
+        <ProgressBar Grid.Column="0" IsIndeterminate="True" Width="60" Height="4" Margin="0,0,8,0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" ToolTip.Tip="{Binding StatusMessage}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </Grid>
       <Button Grid.Column="1" Classes="toolbar-btn" Content="↻ Reload All" Margin="0,0,8,0" Command="{Binding LoadAllCommand}" />
       <Button Grid.Column="2" Classes="toolbar-btn" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
     </Grid>
@@ -27,13 +27,13 @@
       <!-- Tab 0: Bucket Policy -->
       <TabItem Header="Bucket Policy">
         <DockPanel Margin="8">
-          <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-            <Button Classes="mini-btn" Margin="0,0,6,0" Content="Template: Public Read" Command="{Binding InsertPublicReadTemplateCommand}" />
-            <Button Classes="mini-btn" Margin="0,0,6,0" Content="Template: Enforce HTTPS" Command="{Binding InsertHttpsOnlyTemplateCommand}" />
-            <Button Classes="mini-btn" Margin="0,0,6,0" Content="Template: Cross-Account Read" Command="{Binding InsertCrossAccountTemplateCommand}" />
-            <Button Classes="mini-btn" Margin="0,0,12,0" Content="Format &amp; Validate JSON" Command="{Binding FormatPolicyJsonCommand}" />
-            <Button Classes="toolbar-btn-accent" Margin="0,0,6,0" Content="Save Policy" Command="{Binding SavePolicyCommand}" />
-            <Button Classes="toolbar-btn" Content="Delete Policy" Command="{Binding DeletePolicyCommand}" />
+          <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <Button Classes="mini-btn" Margin="0,2,6,2" Content="Template: Public Read" Command="{Binding InsertPublicReadTemplateCommand}" />
+            <Button Classes="mini-btn" Margin="0,2,6,2" Content="Template: Enforce HTTPS" Command="{Binding InsertHttpsOnlyTemplateCommand}" />
+            <Button Classes="mini-btn" Margin="0,2,6,2" Content="Template: Cross-Account Read" Command="{Binding InsertCrossAccountTemplateCommand}" />
+            <Button Classes="mini-btn" Margin="0,2,10,2" Content="Format &amp; Validate JSON" Command="{Binding FormatPolicyJsonCommand}" />
+            <Button Classes="toolbar-btn-accent" Margin="0,2,6,2" Content="Save Policy" Command="{Binding SavePolicyCommand}" />
+            <Button Classes="toolbar-btn" Margin="0,2,0,2" Content="Delete Policy" Command="{Binding DeletePolicyCommand}" />
           </WrapPanel>
 
           <Border CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
@@ -142,7 +142,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="2">
                           <TextBlock Text="Target Class" FontSize="11" Opacity="0.7" />
-                          <ComboBox ItemsSource="{Binding $parent[Window].((vm:BucketPropertiesViewModel)DataContext).StorageClasses}"
+                          <ComboBox ItemsSource="{Binding AvailableStorageClasses}"
                                     SelectedItem="{Binding TransitionStorageClass}"
                                     HorizontalAlignment="Stretch" />
                         </StackPanel>

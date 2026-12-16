@@ -76,6 +76,7 @@ Built on **.NET 10 LTS** + **Avalonia 12** (Skia GPU rendering — **zero WebVie
 | `Ctrl+G` | Open Bucket Logging, Acceleration & Versioning |
 | `Ctrl+R` | Refresh Active Bucket Tab |
 | `Ctrl+Shift+T` | Switch Theme (Soft Slate Dark / Soft Paper Light) |
+| `Ctrl+Alt+T` | Open Ready-to-Use CLI Terminal (`s3pane-cli` on session PATH) |
 | `Ctrl+1` / `2` / `3` / `4` | Switch View Mode (Details / Medium Grid / Large Grid / Gallery) |
 | `Space` | Open Zero-Disk In-App Quick Look Lightbox |
 | `Enter` | Open Folder or File (via 6-Gate Security Opener) |
@@ -90,6 +91,8 @@ Built on **.NET 10 LTS** + **Avalonia 12** (Skia GPU rendering — **zero WebVie
 ## Automation CLI (`s3pane-cli`)
 
 `s3pane-cli` shares S3Pane's encrypted account vault, transfer settings, and concurrency limits. When Master Password vault lock is enabled, supply the password interactively on TTY or via `S3PANE_MASTER_PASSWORD`.
+
+> **Portable Mode Tip:** Click **`>_ CLI Terminal`** in the top toolbar (or press **`Ctrl+Alt+T`**) to open a ready-to-use terminal window on Windows, macOS, or Linux with `s3pane-cli` automatically added to that session's `PATH` — no global PATH edit or `.\s3pane-cli.exe` prefix needed.
 
 ```powershell
 s3pane-cli accounts list

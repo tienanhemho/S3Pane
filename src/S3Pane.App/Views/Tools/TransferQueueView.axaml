@@ -27,7 +27,7 @@
     </Border>
 
     <Border DockPanel.Dock="Top" Classes="list-col-header">
-      <Grid ColumnDefinitions="125,2*,2*,105,115,80,120,80">
+      <Grid ColumnDefinitions="120,2*,2*,105,148,78,125,82">
         <TextBlock Grid.Column="0" Text="Type" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" />
         <TextBlock Grid.Column="1" Text="Source" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
         <TextBlock Grid.Column="2" Text="Destination" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
@@ -59,15 +59,15 @@
       </ListBox.ContextMenu>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:TransferJobRowViewModel">
-          <Grid ColumnDefinitions="125,2*,2*,105,115,80,120,80">
-            <TextBlock Grid.Column="0" Text="{Binding DirectionLabel}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="120,2*,2*,105,148,78,125,82">
+            <TextBlock Grid.Column="0" Text="{Binding DirectionLabel}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding SourceDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding SourceDisplay}" />
             <TextBlock Grid.Column="2" Text="{Binding DestinationDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding DestinationDisplay}" />
-            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="8" Margin="6,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="4" Text="{Binding SizeProgressDisplay}" FontSize="11" Margin="6,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="5" Text="{Binding SpeedDisplay}" FontSize="11" Margin="4,0" VerticalAlignment="Center" />
+            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" MinWidth="0" Value="{Binding ProgressPercent}" Height="8" Margin="6,0" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding SizeProgressDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding SizeProgressDisplay}" />
+            <TextBlock Grid.Column="5" Text="{Binding SpeedDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="6" Text="{Binding IntegrityDisplay}" FontSize="11" Foreground="{DynamicResource S3SuccessBrush}" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" ToolTip.Tip="{Binding IntegrityDisplay}" />
-            <TextBlock Grid.Column="7" Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" ToolTip.Tip="{Binding ErrorMessage}" />
+            <TextBlock Grid.Column="7" Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ErrorMessage}" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

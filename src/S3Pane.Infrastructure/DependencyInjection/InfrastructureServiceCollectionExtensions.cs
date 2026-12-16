@@ -3,6 +3,7 @@ using S3Pane.Core.Abstractions;
 using S3Pane.Infrastructure.Aws;
 using S3Pane.Infrastructure.Logging;
 using S3Pane.Infrastructure.Persistence;
+using S3Pane.Infrastructure.Platform;
 using S3Pane.Infrastructure.S3;
 using S3Pane.Infrastructure.Security;
 using S3Pane.Infrastructure.Storage;
@@ -28,6 +29,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ISecureTempFileManager>(sp =>
             new SecureTempFileManager(sp.GetRequiredService<IActivityLogger>(), appDataDirectory));
         services.AddSingleton<IThumbnailDiskStore>(_ => new ThumbnailDiskStore(appDataDirectory));
+        services.AddSingleton<ICliTerminalLauncher>(_ => new CliTerminalLauncher(appDataDirectory: appDataDirectory));
         services.AddSingleton<S3Pane.Core.Utilities.SharedObjectCache>();
         return services;
     }

@@ -9,7 +9,7 @@
       <Grid ColumnDefinitions="*,180,Auto,Auto,Auto">
         <TextBlock Grid.Column="0" Text="{Binding SummaryText}" FontSize="12" Opacity="0.85" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <TextBox Grid.Column="1" Classes="compact" MinHeight="24" Padding="6,2" FontSize="11" Margin="6,0" Text="{Binding FilterText}" PlaceholderText="Filter logs..." />
-        <Button Grid.Column="2" Classes="mini-btn" Margin="3,0" Content="Copy Row" Command="{Binding CopySelectedRowCommand}" ToolTip.Tip="Copy selected event log line" />
+        <Button Grid.Column="2" Classes="mini-btn" Margin="3,0" Content="{Binding CopySelectedButtonLabel}" Command="{Binding CopySelectedRowCommand}" ToolTip.Tip="Copy selected event log row(s) — supports Shift/Ctrl multi-select and Ctrl+C" />
         <Button Grid.Column="3" Classes="mini-btn" Margin="3,0" Content="📋 Copy All" Command="{Binding CopyAllLogsCommand}" ToolTip.Tip="Copy all visible log lines for debugging" />
         <Button Grid.Column="4" Classes="mini-btn" Margin="3,0,0,0" Content="Clear Log" Command="{Binding ClearCommand}" />
       </Grid>
@@ -28,13 +28,16 @@
       </Grid>
     </Border>
 
-    <ListBox Classes="compact-list"
+    <ListBox x:Name="LogListBox"
+             Classes="compact-list"
+             SelectionMode="Multiple"
              ItemsSource="{Binding Entries}"
-             SelectedItem="{Binding SelectedEntry}">
+             SelectionChanged="OnLogSelectionChanged"
+             KeyDown="OnLogKeyDown">
       <ListBox.ContextMenu>
         <ContextMenu>
-          <MenuItem Header="Copy Full Log Row" Command="{Binding CopySelectedRowCommand}" />
-          <MenuItem Header="Copy Message Only" Command="{Binding CopySelectedMessageCommand}" />
+          <MenuItem Header="Copy Selected Log Row(s) (Ctrl+C)" Command="{Binding CopySelectedRowCommand}" />
+          <MenuItem Header="Copy Selected Message(s) Only" Command="{Binding CopySelectedMessageCommand}" />
           <Separator />
           <MenuItem Header="📋 Copy All Visible Logs" Command="{Binding CopyAllLogsCommand}" />
           <MenuItem Header="Clear Log" Command="{Binding ClearCommand}" />

@@ -17,6 +17,8 @@ public sealed partial class AccountNodeViewModel : ObservableObject
     [ObservableProperty] private bool _isHiddenSectionExpanded;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string? _errorMessage;
+    [ObservableProperty] private int _openTabCount;
+    [ObservableProperty] private bool _hasActiveFocusTab;
 
     public ObservableCollection<BucketNodeViewModel> Buckets { get; } = [];
     public ObservableCollection<BucketNodeViewModel> HiddenBuckets { get; } = [];
@@ -32,9 +34,28 @@ public sealed partial class AccountNodeViewModel : ObservableObject
     private static readonly IBrush ConnectingStatusBrush = new SolidColorBrush(Color.Parse("#E5B567"));
     private static readonly IBrush FaultedStatusBrush = new SolidColorBrush(Color.Parse("#E06C75"));
     private static readonly IBrush DisconnectedStatusBrush = new SolidColorBrush(Color.Parse("#7E889B"));
+    private static readonly IBrush BackgroundOpenBadgeBrush = new SolidColorBrush(Color.Parse("#3A4C6B"));
+    private static readonly IBrush BrightBadgeForegroundBrush = new SolidColorBrush(Color.Parse("#EEF2F8"));
+    private static readonly IBrush MutedBadgeForegroundBrush = new SolidColorBrush(Color.Parse("#DCE6F7"));
 
     public string ProviderBadge => ProviderPresets.Get(Profile.ProviderType).ShortBadge;
     public IBrush AccentBrush => _accentBrush;
+
+    public bool HasOpenTabs => OpenTabCount > 0;
+
+    public string OpenTabsBadgeText => OpenTabCount <= 0
+        ? string.Empty
+        : HasActiveFocusTab
+            ? (OpenTabCount == 1 ? "● 1 tab" : $"● {OpenTabCount} tabs")
+            : (OpenTabCount == 1 ? "1 tab" : $"{OpenTabCount} tabs");
+
+    public IBrush OpenTabsBadgeBackground => HasActiveFocusTab ? AccentBrush : BackgroundOpenBadgeBrush;
+    public IBrush OpenTabsBadgeForeground => HasActiveFocusTab ? BrightBadgeForegroundBrush : MutedBadgeForegroundBrush;
+    public double AccountFocusStripeOpacity => HasActiveFocusTab ? 1.0 : HasOpenTabs ? 0.45 : 0.0;
+
+    public string OpenTabsBadgeToolTip => HasActiveFocusTab
+        ? $"Active bucket tab belongs to this account ({OpenTabCount} open tab(s))"
+        : $"{OpenTabCount} open bucket tab(s) in background";
 
     public IBrush StatusBrush => ConnectionState switch
     {
@@ -136,6 +157,24 @@ public sealed partial class AccountNodeViewModel : ObservableObject
         _accentBrush = ParseBrush(value.AccentColorHex, "#FF9900");
         OnPropertyChanged(nameof(ProviderBadge));
         OnPropertyChanged(nameof(AccentBrush));
+        OnPropertyChanged(nameof(OpenTabsBadgeBackground));
+        foreach (var bucket in _allBuckets)
+        {
+            bucket.NotifyAccountAccentChanged();
+        }
+    }
+
+    partial void OnOpenTabCountChanged(int value) => NotifyOpenTabsChanged();
+    partial void OnHasActiveFocusTabChanged(bool value) => NotifyOpenTabsChanged();
+
+    private void NotifyOpenTabsChanged()
+    {
+        OnPropertyChanged(nameof(HasOpenTabs));
+        OnPropertyChanged(nameof(OpenTabsBadgeText));
+        OnPropertyChanged(nameof(OpenTabsBadgeBackground));
+        OnPropertyChanged(nameof(OpenTabsBadgeForeground));
+        OnPropertyChanged(nameof(AccountFocusStripeOpacity));
+        OnPropertyChanged(nameof(OpenTabsBadgeToolTip));
     }
 
     partial void OnConnectionStateChanged(AccountConnectionState value)
@@ -174,8 +213,11 @@ public sealed partial class AccountNodeViewModel : ObservableObject
 public sealed partial class BucketNodeViewModel : ObservableObject
 {
     private static readonly IBrush ActiveBackgroundBrush = new SolidColorBrush(Color.Parse("#2B5B8DEF"));
-    private static readonly IBrush OpenBackgroundBrush = new SolidColorBrush(Color.Parse("#185B8DEF"));
+    private static readonly IBrush OpenBackgroundBrush = new SolidColorBrush(Color.Parse("#155B8DEF"));
     private static readonly IBrush OpenBorderBrush = new SolidColorBrush(Color.Parse("#4D74ABF7"));
+    private static readonly IBrush BackgroundOpenBadgeBrush = new SolidColorBrush(Color.Parse("#3A4C6B"));
+    private static readonly IBrush BrightBadgeForegroundBrush = new SolidColorBrush(Color.Parse("#EEF2F8"));
+    private static readonly IBrush MutedBadgeForegroundBrush = new SolidColorBrush(Color.Parse("#DCE6F7"));
 
     public AccountNodeViewModel Account { get; }
     public BucketItem Bucket { get; }
@@ -184,6 +226,7 @@ public sealed partial class BucketNodeViewModel : ObservableObject
     [ObservableProperty] private bool _isActiveFocus;
     [ObservableProperty] private bool _isOpenInLeftPane;
     [ObservableProperty] private bool _isOpenInRightPane;
+    [ObservableProperty] private int _openTabCount;
 
     public BucketNodeViewModel(AccountNodeViewModel account, BucketItem bucket)
     {
@@ -202,39 +245,68 @@ public sealed partial class BucketNodeViewModel : ObservableObject
 
     public double RowOpacity => IsHidden ? 0.72 : 1.0;
 
+    public bool HasOpenTab => IsOpenInLeftPane || IsOpenInRightPane || OpenTabCount > 0;
+
     public IBrush RowBackground => IsActiveFocus
         ? ActiveBackgroundBrush
-        : (IsOpenInLeftPane || IsOpenInRightPane)
+        : HasOpenTab
             ? OpenBackgroundBrush
             : Brushes.Transparent;
 
     public IBrush RowBorderBrush => IsActiveFocus
         ? Account.AccentBrush
-        : (IsOpenInLeftPane || IsOpenInRightPane)
+        : HasOpenTab
             ? OpenBorderBrush
             : Brushes.Transparent;
 
     public double FocusIndicatorOpacity => IsActiveFocus
         ? 1.0
-        : (IsOpenInLeftPane || IsOpenInRightPane)
-            ? 0.4
+        : HasOpenTab
+            ? 0.5
             : 0.0;
 
     public FontWeight NameFontWeight => IsActiveFocus
         ? FontWeight.Bold
-        : (IsOpenInLeftPane || IsOpenInRightPane)
+        : HasOpenTab
             ? FontWeight.SemiBold
             : FontWeight.Normal;
 
-    public bool HasActivePaneBadge => IsOpenInLeftPane || IsOpenInRightPane;
+    public bool HasActivePaneBadge => HasOpenTab;
 
-    public string ActivePaneBadgeText => (IsOpenInLeftPane, IsOpenInRightPane) switch
+    public IBrush ActivePaneBadgeBackground => IsActiveFocus
+        ? Account.AccentBrush
+        : BackgroundOpenBadgeBrush;
+
+    public IBrush ActivePaneBadgeForeground => IsActiveFocus
+        ? BrightBadgeForegroundBrush
+        : MutedBadgeForegroundBrush;
+
+    public string ActivePaneBadgeText
     {
-        (true, true) => "L•R",
-        (true, false) => "L",
-        (false, true) => "R",
-        _ => string.Empty
-    };
+        get
+        {
+            var paneLabel = (IsOpenInLeftPane, IsOpenInRightPane) switch
+            {
+                (true, true) => "L•R",
+                (true, false) => "L",
+                (false, true) => "R",
+                _ => OpenTabCount > 0 ? "TAB" : string.Empty
+            };
+
+            if (string.IsNullOrEmpty(paneLabel))
+            {
+                return string.Empty;
+            }
+
+            return IsActiveFocus ? $"● {paneLabel}" : paneLabel;
+        }
+    }
+
+    public string RowToolTip => IsActiveFocus
+        ? "Active tab — Click to focus, Ctrl+Click or Middle-Click to open in Right Split Pane"
+        : HasOpenTab
+            ? "Open in tab — Click to switch to tab, Ctrl+Click or Middle-Click to open in Right Split Pane"
+            : "Click to open bucket — Ctrl+Click or Middle-Click to open in Right Split Pane";
 
     partial void OnIsHiddenChanged(bool value)
     {
@@ -246,14 +318,25 @@ public sealed partial class BucketNodeViewModel : ObservableObject
     partial void OnIsActiveFocusChanged(bool value) => NotifyVisualStateChanged();
     partial void OnIsOpenInLeftPaneChanged(bool value) => NotifyVisualStateChanged();
     partial void OnIsOpenInRightPaneChanged(bool value) => NotifyVisualStateChanged();
+    partial void OnOpenTabCountChanged(int value) => NotifyVisualStateChanged();
+
+    public void NotifyAccountAccentChanged()
+    {
+        OnPropertyChanged(nameof(RowBorderBrush));
+        OnPropertyChanged(nameof(ActivePaneBadgeBackground));
+    }
 
     private void NotifyVisualStateChanged()
     {
+        OnPropertyChanged(nameof(HasOpenTab));
         OnPropertyChanged(nameof(RowBackground));
         OnPropertyChanged(nameof(RowBorderBrush));
         OnPropertyChanged(nameof(FocusIndicatorOpacity));
         OnPropertyChanged(nameof(NameFontWeight));
         OnPropertyChanged(nameof(HasActivePaneBadge));
         OnPropertyChanged(nameof(ActivePaneBadgeText));
+        OnPropertyChanged(nameof(ActivePaneBadgeBackground));
+        OnPropertyChanged(nameof(ActivePaneBadgeForeground));
+        OnPropertyChanged(nameof(RowToolTip));
     }
 }

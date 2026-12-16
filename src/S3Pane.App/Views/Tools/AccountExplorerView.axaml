@@ -95,14 +95,22 @@
                           HorizontalAlignment="Stretch"
                           Padding="4,2">
                   <Expander.Header>
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,2">
-                      <Ellipse Grid.Column="0"
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto"
+                          Margin="0,2"
+                          DoubleTapped="OnAccountHeaderDoubleTapped">
+                      <Border Grid.Column="0"
+                              Width="3"
+                              CornerRadius="2"
+                              Margin="0,1,6,1"
+                              Background="{Binding AccentBrush}"
+                              Opacity="{Binding AccountFocusStripeOpacity}" />
+                      <Ellipse Grid.Column="1"
                                Width="8"
                                Height="8"
                                Fill="{Binding StatusBrush}"
                                Margin="0,0,6,0"
                                VerticalAlignment="Center" />
-                      <Border Grid.Column="1"
+                      <Border Grid.Column="2"
                               Classes="provider-badge"
                               Background="{Binding AccentBrush}"
                               Margin="0,0,6,0">
@@ -111,7 +119,7 @@
                                    FontWeight="Bold"
                                    Foreground="#EEF2F8" />
                       </Border>
-                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="3" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Profile.DisplayName}"
                                    FontSize="12"
                                    FontWeight="SemiBold"
@@ -120,7 +128,20 @@
                                    FontSize="10"
                                    Opacity="0.65" />
                       </StackPanel>
-                      <ProgressBar Grid.Column="3"
+                      <Border Grid.Column="4"
+                              IsVisible="{Binding HasOpenTabs}"
+                              Background="{Binding OpenTabsBadgeBackground}"
+                              CornerRadius="3"
+                              Padding="5,1"
+                              Margin="4,0,2,0"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="{Binding OpenTabsBadgeToolTip}">
+                        <TextBlock Text="{Binding OpenTabsBadgeText}"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   Foreground="{Binding OpenTabsBadgeForeground}" />
+                      </Border>
+                      <ProgressBar Grid.Column="5"
                                    IsIndeterminate="True"
                                    Width="24"
                                    Height="4"
@@ -164,38 +185,39 @@
                     <!-- Quick account action buttons -->
                     <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
                       <Button Classes="mini-btn"
-                              Margin="0,0,4,0"
+                              Margin="0,2,4,2"
                               Content="Connect"
                               IsVisible="{Binding !IsConnected}"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).ConnectAccountCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="mini-btn"
-                              Margin="0,0,4,0"
+                              Margin="0,2,4,2"
                               Content="Disconnect"
                               IsVisible="{Binding IsConnected}"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).DisconnectAccountCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="mini-btn"
-                              Margin="0,0,4,0"
+                              Margin="0,2,4,2"
                               Content="↻"
                               ToolTip.Tip="Refresh Buckets"
                               IsVisible="{Binding IsConnected}"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).RefreshAccountCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="mini-btn"
-                              Margin="0,0,4,0"
+                              Margin="0,2,4,2"
                               Content="+ Bucket"
                               IsVisible="{Binding IsConnected}"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).CreateBucketCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="mini-btn"
-                              Margin="0,0,4,0"
+                              Margin="0,2,4,2"
                               Content="🙈 Filter 403"
                               ToolTip.Tip="Probe and auto-hide buckets this key cannot access"
                               IsVisible="{Binding IsConnected}"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).AutoHideInaccessibleBucketsCommand}"
                               CommandParameter="{Binding}" />
                       <Button Classes="mini-btn"
+                              Margin="0,2,0,2"
                               Content="✎"
                               ToolTip.Tip="Edit Account"
                               Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).EditAccountCommand}"
@@ -209,19 +231,19 @@
                                TextWrapping="Wrap"
                                Margin="2,0,2,4" />
 
-                    <!-- Buckets under this Account with Active Focus Highlight & Open Pane Badge -->
+                    <!-- Buckets under this Account with Active Focus Highlight & Open Tab Badge -->
                     <ItemsControl ItemsSource="{Binding Buckets}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:BucketNodeViewModel">
-                          <Border Padding="0,2,4,2"
+                          <Border Classes="bucket-row"
                                   Margin="0,1"
                                   CornerRadius="4"
                                   BorderThickness="1"
                                   Background="{Binding RowBackground}"
                                   BorderBrush="{Binding RowBorderBrush}"
                                   Opacity="{Binding RowOpacity}"
-                                  PointerPressed="OnBucketPointerPressed"
-                                  DoubleTapped="OnBucketDoubleTapped">
+                                  ToolTip.Tip="{Binding RowToolTip}"
+                                  PointerPressed="OnBucketPointerPressed">
                             <Border.ContextMenu>
                               <ContextMenu>
                                 <MenuItem Header="Open in Left / Main Pane"
@@ -256,54 +278,56 @@
                               </ContextMenu>
                             </Border.ContextMenu>
 
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-                              <!-- Active Focus Accent Indicator Stripe -->
-                              <Border Grid.Column="0"
-                                      Width="3"
-                                      CornerRadius="2"
-                                      Margin="2,1,5,1"
-                                      Background="{Binding Account.AccentBrush}"
-                                      Opacity="{Binding FocusIndicatorOpacity}" />
+                            <Border Classes="bucket-hover-surface" Padding="0,2,4,2">
+                              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                                <!-- Active / Open Tab Accent Indicator Stripe -->
+                                <Border Grid.Column="0"
+                                        Width="3"
+                                        CornerRadius="2"
+                                        Margin="2,1,5,1"
+                                        Background="{Binding Account.AccentBrush}"
+                                        Opacity="{Binding FocusIndicatorOpacity}" />
 
-                              <TextBlock Grid.Column="1"
-                                         Text="{Binding IconGlyph}"
-                                         Margin="0,0,6,0"
-                                         VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding IconGlyph}"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center" />
 
-                              <TextBlock Grid.Column="2"
-                                         Text="{Binding DisplayName}"
-                                         FontSize="12"
-                                         FontWeight="{Binding NameFontWeight}"
-                                         TextTrimming="CharacterEllipsis"
-                                         VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding DisplayName}"
+                                           FontSize="12"
+                                           FontWeight="{Binding NameFontWeight}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
 
-                              <!-- Active Open Pane Pill (L / R / L•R) -->
-                              <Border Grid.Column="3"
-                                      IsVisible="{Binding HasActivePaneBadge}"
-                                      Background="{Binding Account.AccentBrush}"
-                                      CornerRadius="3"
-                                      Padding="5,1"
-                                      Margin="4,0"
-                                      VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ActivePaneBadgeText}"
-                                           FontSize="9"
-                                           FontWeight="Bold"
-                                           Foreground="#EEF2F8" />
-                              </Border>
+                                <!-- Open Tab Pill (● L / ● R / ● L•R when active; L / R / L•R when open in background) -->
+                                <Border Grid.Column="3"
+                                        IsVisible="{Binding HasActivePaneBadge}"
+                                        Background="{Binding ActivePaneBadgeBackground}"
+                                        CornerRadius="3"
+                                        Padding="5,1"
+                                        Margin="4,0"
+                                        VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding ActivePaneBadgeText}"
+                                             FontSize="9"
+                                             FontWeight="Bold"
+                                             Foreground="{Binding ActivePaneBadgeForeground}" />
+                                </Border>
 
-                              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
-                                <Button Classes="mini-btn"
-                                        Content="L"
-                                        ToolTip.Tip="Open in Left Pane"
-                                        Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketLeftCommand}"
-                                        CommandParameter="{Binding}" />
-                                <Button Classes="mini-btn"
-                                        Content="R"
-                                        ToolTip.Tip="Open in Right Split Pane"
-                                        Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketRightCommand}"
-                                        CommandParameter="{Binding}" />
-                              </StackPanel>
-                            </Grid>
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
+                                  <Button Classes="mini-btn"
+                                          Content="L"
+                                          ToolTip.Tip="Open in Left Pane"
+                                          Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketLeftCommand}"
+                                          CommandParameter="{Binding}" />
+                                  <Button Classes="mini-btn"
+                                          Content="R"
+                                          ToolTip.Tip="Open in Right Split Pane"
+                                          Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketRightCommand}"
+                                          CommandParameter="{Binding}" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
                           </Border>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
@@ -328,15 +352,15 @@
                                     Margin="8,2,0,0">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:BucketNodeViewModel">
-                            <Border Padding="0,2,4,2"
+                            <Border Classes="bucket-row"
                                     Margin="0,1"
                                     CornerRadius="4"
                                     BorderThickness="1"
                                     Background="{Binding RowBackground}"
                                     BorderBrush="{Binding RowBorderBrush}"
                                     Opacity="{Binding RowOpacity}"
-                                    PointerPressed="OnBucketPointerPressed"
-                                    DoubleTapped="OnBucketDoubleTapped">
+                                    ToolTip.Tip="{Binding RowToolTip}"
+                                    PointerPressed="OnBucketPointerPressed">
                               <Border.ContextMenu>
                                 <ContextMenu>
                                   <MenuItem Header="👁 Unhide Bucket (Move back to Main List)"
@@ -359,57 +383,59 @@
                                 </ContextMenu>
                               </Border.ContextMenu>
 
-                              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-                                <Border Grid.Column="0"
-                                        Width="3"
-                                        CornerRadius="2"
-                                        Margin="2,1,5,1"
-                                        Background="{Binding Account.AccentBrush}"
-                                        Opacity="{Binding FocusIndicatorOpacity}" />
+                              <Border Classes="bucket-hover-surface" Padding="0,2,4,2">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                                  <Border Grid.Column="0"
+                                          Width="3"
+                                          CornerRadius="2"
+                                          Margin="2,1,5,1"
+                                          Background="{Binding Account.AccentBrush}"
+                                          Opacity="{Binding FocusIndicatorOpacity}" />
 
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding IconGlyph}"
-                                           Margin="0,0,6,0"
-                                           VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1"
+                                             Text="{Binding IconGlyph}"
+                                             Margin="0,0,6,0"
+                                             VerticalAlignment="Center" />
 
-                                <TextBlock Grid.Column="2"
-                                           Text="{Binding DisplayName}"
-                                           FontSize="12"
-                                           FontWeight="{Binding NameFontWeight}"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="2"
+                                             Text="{Binding DisplayName}"
+                                             FontSize="12"
+                                             FontWeight="{Binding NameFontWeight}"
+                                             TextTrimming="CharacterEllipsis"
+                                             VerticalAlignment="Center" />
 
-                                <Border Grid.Column="3"
-                                        IsVisible="{Binding HasActivePaneBadge}"
-                                        Background="{Binding Account.AccentBrush}"
-                                        CornerRadius="3"
-                                        Padding="5,1"
-                                        Margin="4,0"
-                                        VerticalAlignment="Center">
-                                  <TextBlock Text="{Binding ActivePaneBadgeText}"
-                                             FontSize="9"
-                                             FontWeight="Bold"
-                                             Foreground="#EEF2F8" />
-                                </Border>
+                                  <Border Grid.Column="3"
+                                          IsVisible="{Binding HasActivePaneBadge}"
+                                          Background="{Binding ActivePaneBadgeBackground}"
+                                          CornerRadius="3"
+                                          Padding="5,1"
+                                          Margin="4,0"
+                                          VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ActivePaneBadgeText}"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="{Binding ActivePaneBadgeForeground}" />
+                                  </Border>
 
-                                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
-                                  <Button Classes="mini-btn"
-                                          Content="👁"
-                                          ToolTip.Tip="Unhide Bucket"
-                                          Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).UnhideBucketCommand}"
-                                          CommandParameter="{Binding}" />
-                                  <Button Classes="mini-btn"
-                                          Content="L"
-                                          ToolTip.Tip="Open in Left Pane"
-                                          Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketLeftCommand}"
-                                          CommandParameter="{Binding}" />
-                                  <Button Classes="mini-btn"
-                                          Content="R"
-                                          ToolTip.Tip="Open in Right Split Pane"
-                                          Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketRightCommand}"
-                                          CommandParameter="{Binding}" />
-                                </StackPanel>
-                              </Grid>
+                                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
+                                    <Button Classes="mini-btn"
+                                            Content="👁"
+                                            ToolTip.Tip="Unhide Bucket"
+                                            Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).UnhideBucketCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Classes="mini-btn"
+                                            Content="L"
+                                            ToolTip.Tip="Open in Left Pane"
+                                            Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketLeftCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Classes="mini-btn"
+                                            Content="R"
+                                            ToolTip.Tip="Open in Right Split Pane"
+                                            Command="{Binding $parent[UserControl].((vm:AccountExplorerToolViewModel)DataContext).OpenBucketRightCommand}"
+                                            CommandParameter="{Binding}" />
+                                  </StackPanel>
+                                </Grid>
+                              </Border>
                             </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>

@@ -21,6 +21,7 @@
     <KeyBinding Gesture="F7" Command="{Binding ActiveTabNewFolderCommand}" />
     <KeyBinding Gesture="Ctrl+R" Command="{Binding ActiveTabRefreshCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+T" Command="{Binding ToggleThemeCommand}" />
+    <KeyBinding Gesture="Ctrl+Alt+T" Command="{Binding OpenCliTerminalCommand}" />
   </Window.KeyBindings>
 
   <DockPanel>
@@ -65,6 +66,8 @@
       </MenuItem>
 
       <MenuItem Header="_Tools">
+        <MenuItem Header="Open _CLI Terminal (s3pane-cli ready)" InputGesture="Ctrl+Alt+T" Command="{Binding OpenCliTerminalCommand}" />
+        <Separator />
         <MenuItem Header="Folder &amp; Cross-Account _Sync Tool..." Command="{Binding OpenSyncToolCommand}" />
         <MenuItem Header="Incomplete _Multipart Uploads Manager..." Command="{Binding OpenMultipartManagerCommand}" />
         <MenuItem Header="Default HTTP _Headers &amp; Custom MIME Mapper..." Command="{Binding OpenDefaultHeadersDialogCommand}" />
@@ -97,64 +100,67 @@
     <!-- Primary Multi-Account Action Toolbar -->
     <Border DockPanel.Dock="Top"
             Classes="chrome-bar"
-            Padding="8,6"
+            Padding="8,4"
             BorderThickness="0,0,0,1">
       <WrapPanel Orientation="Horizontal">
-        <Button Classes="toolbar-btn-accent" Margin="0,0,6,0" Command="{Binding AddAccountCommand}" ToolTip.Tip="Add unlimited AWS S3, Cloudflare R2, MinIO, Wasabi, B2 accounts (Ctrl+N)">
+        <Button Classes="toolbar-btn-accent" Margin="0,3,6,3" Command="{Binding AddAccountCommand}" ToolTip.Tip="Add unlimited AWS S3, Cloudflare R2, MinIO, Wasabi, B2 accounts (Ctrl+N)">
           <TextBlock Text="+ Add Account" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding ConnectAllAccountsCommand}" ToolTip.Tip="Connect all configured accounts simultaneously">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding ConnectAllAccountsCommand}" ToolTip.Tip="Connect all configured accounts simultaneously">
           <TextBlock Text="⚡ Connect All" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,12,0" Command="{Binding AddExternalBucketFromMenuCommand}" ToolTip.Tip="Mount a shared External Bucket or Access Point (Ctrl+E)">
+        <Button Classes="toolbar-btn" Margin="0,3,10,3" Command="{Binding AddExternalBucketFromMenuCommand}" ToolTip.Tip="Mount a shared External Bucket or Access Point (Ctrl+E)">
           <TextBlock Text="🔗 External Bucket" />
         </Button>
 
-        <Border Width="1" Margin="0,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+        <Border Width="1" Height="20" VerticalAlignment="Center" Margin="0,3,10,3" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
 
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding ToggleSplitPaneCommand}" ToolTip.Tip="Toggle Left/Right Dual-Pane Split Workspace for side-by-side multi-account operations">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding ToggleSplitPaneCommand}" ToolTip.Tip="Toggle Left/Right Dual-Pane Split Workspace for side-by-side multi-account operations">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="◫ Dual-Pane Split" />
             <TextBlock Text="ON" FontWeight="Bold" Foreground="{DynamicResource S3SuccessBrush}" IsVisible="{Binding IsSplitPaneActive}" />
           </StackPanel>
         </Button>
 
-        <Border Width="1" Margin="6,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+        <Border Width="1" Height="20" VerticalAlignment="Center" Margin="4,3,10,3" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
 
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabUploadCommand}" ToolTip.Tip="Upload files to active pane">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabUploadCommand}" ToolTip.Tip="Upload files to active pane">
           <TextBlock Text="⬆ Upload" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabDownloadCommand}" ToolTip.Tip="Download selected files">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabDownloadCommand}" ToolTip.Tip="Download selected files">
           <TextBlock Text="⬇ Download" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabCopyAcrossPaneCommand}" ToolTip.Tip="Copy selected objects directly to the opposite Split Pane via RAM streaming (F5)">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabCopyAcrossPaneCommand}" ToolTip.Tip="Copy selected objects directly to the opposite Split Pane via RAM streaming (F5)">
           <TextBlock Text="⇄ Copy Across Pane (F5)" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabNewFolderCommand}" ToolTip.Tip="Create new folder in active pane (F7)">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabNewFolderCommand}" ToolTip.Tip="Create new folder in active pane (F7)">
           <TextBlock Text="📁 New Folder" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabRefreshCommand}" ToolTip.Tip="Refresh active browser tab (Ctrl+R)">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabRefreshCommand}" ToolTip.Tip="Refresh active browser tab (Ctrl+R)">
           <TextBlock Text="↻ Refresh" />
         </Button>
 
-        <Border Width="1" Margin="6,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+        <Border Width="1" Height="20" VerticalAlignment="Center" Margin="4,3,10,3" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
 
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenSyncToolCommand}" ToolTip.Tip="Open 3-Way Folder &amp; Cross-Account Sync Tool (Dry-Run Diff + Mirror)">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding OpenSyncToolCommand}" ToolTip.Tip="Open 3-Way Folder &amp; Cross-Account Sync Tool (Dry-Run Diff + Mirror)">
           <TextBlock Text="🔄 Sync Tool" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenMultipartManagerCommand}" ToolTip.Tip="Scan &amp; abort orphaned incomplete multipart uploads">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding OpenMultipartManagerCommand}" ToolTip.Tip="Scan &amp; abort orphaned incomplete multipart uploads">
           <TextBlock Text="🧹 Multipart Cleanup" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabWebUrlsCommand}" ToolTip.Tip="Generate Single or Batch Web / Presigned URLs">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabWebUrlsCommand}" ToolTip.Tip="Generate Single or Batch Web / Presigned URLs">
           <TextBlock Text="🔗 Web URLs" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="0" ToolTip.Tip="Manage Bucket Policy, CORS, Lifecycle, Hosting, Logging, Tags &amp; Cross-Account Clone">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" IsEnabled="{Binding HasActiveTab}" Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="0" ToolTip.Tip="Manage Bucket Policy, CORS, Lifecycle, Hosting, Logging, Tags &amp; Cross-Account Clone">
           <TextBlock Text="🛡 Bucket Properties" />
         </Button>
-        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenSecurityAndEncryptionDialogCommand}" ToolTip.Tip="Configure SSE-S3/KMS/SSE-C, Client-Side AES-256-GCM Encryption, Compression, Master Password &amp; Encrypted Account Backup">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding OpenSecurityAndEncryptionDialogCommand}" ToolTip.Tip="Configure SSE-S3/KMS/SSE-C, Client-Side AES-256-GCM Encryption, Compression, Master Password &amp; Encrypted Account Backup">
           <TextBlock Text="🔐 Security &amp; Encryption" />
         </Button>
-        <Button Classes="toolbar-btn" Command="{Binding OpenSettingsDialogCommand}" ToolTip.Tip="Configure Multipart Size, Checksums, Bandwidth Throttle, Proxy &amp; Filters">
+        <Button Classes="toolbar-btn" Margin="0,3,6,3" Command="{Binding OpenCliTerminalCommand}" ToolTip.Tip="Open a ready-to-use CLI Terminal with s3pane-cli on PATH for this session (works in Portable mode — Ctrl+Alt+T)">
+          <TextBlock Text="&gt;_ CLI Terminal" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,3,0,3" Command="{Binding OpenSettingsDialogCommand}" ToolTip.Tip="Configure Multipart Size, Checksums, Bandwidth Throttle, Proxy &amp; Filters">
           <TextBlock Text="⚙ Options" />
         </Button>
       </WrapPanel>

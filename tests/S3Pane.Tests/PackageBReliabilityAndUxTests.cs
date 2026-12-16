@@ -275,6 +275,79 @@ public sealed class PackageBReliabilityAndUxTests
     }
 
     [Fact]
+    public async Task TransferQueueService_SameAccountCopy_FallsBackToRamStream_On400InvalidArgument()
+    {
+        var profile = new AccountProfile
+        {
+            DisplayName = "CompatS3",
+            Alias = "compat",
+            ProviderType = StorageProviderType.CustomS3,
+            ServiceUrl = "https://s3.example.com"
+        };
+        var payload = Encoding.UTF8.GetBytes("cross-bucket-fallback-payload-2026");
+        var session = new FlakyMockS3Session(profile)
+        {
+            FailServerSideCopyWith = new AmazonS3Exception("InvalidArgument")
+            {
+                StatusCode = HttpStatusCode.BadRequest,
+                ErrorCode = "InvalidArgument"
+            }
+        };
+        session.PutObject("src-bucket", "photo.jpg", payload);
+
+        var logger = new ActivityLogger();
+        var pool = new MultiSessionTestPool(session);
+        var throttler = new BandwidthThrottler();
+        throttler.UpdateSettings(new TransferSettings { VerifyIntegrity = false });
+
+        await using var queue = new TransferQueueService(pool, new CrossAccountStreamCopier(throttler), throttler, logger);
+
+        // 1. Copy succeeds via RAM Stream fallback when CopyObject returns 400 InvalidArgument
+        var doneCopy = WaitForNStatusAsync(queue, TransferStatus.Completed, 1);
+        var copySnap = queue.Enqueue(new TransferJobRequest
+        {
+            Direction = TransferDirection.SameAccountCopy,
+            SourceAccountId = profile.Id,
+            SourceAccountName = profile.Alias,
+            SourceBucket = "src-bucket",
+            SourceKey = "photo.jpg",
+            DestinationAccountId = profile.Id,
+            DestinationAccountName = profile.Alias,
+            DestinationBucket = "dst-bucket",
+            DestinationKey = "photo.jpg",
+            TotalBytes = payload.Length
+        });
+        await doneCopy;
+
+        Assert.True(session.HasObject("src-bucket", "photo.jpg"));
+        Assert.True(session.HasObject("dst-bucket", "photo.jpg"));
+        Assert.Equal(payload, session.GetStoredBytes("dst-bucket", "photo.jpg"));
+        var finishedCopy = queue.GetAllJobs().Single(j => j.Id == copySnap.Id);
+        Assert.Equal("RAM Stream Fallback", finishedCopy.IntegrityStatus);
+
+        // 2. Move also succeeds via RAM Stream fallback and deletes source only after verified copy
+        var doneMove = WaitForNStatusAsync(queue, TransferStatus.Completed, 2);
+        queue.Enqueue(new TransferJobRequest
+        {
+            Direction = TransferDirection.SameAccountMove,
+            SourceAccountId = profile.Id,
+            SourceAccountName = profile.Alias,
+            SourceBucket = "src-bucket",
+            SourceKey = "photo.jpg",
+            DestinationAccountId = profile.Id,
+            DestinationAccountName = profile.Alias,
+            DestinationBucket = "dst-bucket",
+            DestinationKey = "moved/photo.jpg",
+            TotalBytes = payload.Length,
+            DeleteSourceOnSuccess = true
+        });
+        await doneMove;
+
+        Assert.False(session.HasObject("src-bucket", "photo.jpg"));
+        Assert.Equal(payload, session.GetStoredBytes("dst-bucket", "moved/photo.jpg"));
+    }
+
+    [Fact]
     public async Task SyncEngine_S3ToS3_IsCaseSensitive_AndExecutesDeleteSource()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"s3pane-sync-b-{Guid.NewGuid():N}");
@@ -446,6 +519,7 @@ public sealed class PackageBReliabilityAndUxTests
         public int SingleUploadAttempts { get; private set; }
         public Task? SingleUploadGate { get; set; }
         public Action? OnSingleUploadStarted { get; set; }
+        public Exception? FailServerSideCopyWith { get; set; }
 
         public void PutObject(string bucket, string key, byte[] data)
         {
@@ -574,6 +648,11 @@ public sealed class PackageBReliabilityAndUxTests
 
         public override Task ServerSideCopyAsync(string sourceBucket, string sourceKey, string destinationBucket, string destinationKey, CancellationToken ct = default)
         {
+            if (FailServerSideCopyWith is not null)
+            {
+                throw FailServerSideCopyWith;
+            }
+
             _objects[(destinationBucket, destinationKey)] = _objects[(sourceBucket, sourceKey)];
             return Task.CompletedTask;
         }

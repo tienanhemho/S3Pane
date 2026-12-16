@@ -65,6 +65,7 @@ public sealed partial class EventLogToolViewModel : Tool
     private readonly IActivityLogger _logger;
     private readonly IDialogService _dialogs;
     private readonly List<EventLogRowViewModel> _allEntries = [];
+    private readonly List<EventLogRowViewModel> _selectedEntries = [];
 
     public ObservableCollection<EventLogRowViewModel> Entries { get; } = [];
 
@@ -72,7 +73,9 @@ public sealed partial class EventLogToolViewModel : Tool
     [ObservableProperty] private EventLogRowViewModel? _selectedEntry;
     [ObservableProperty] private string _summaryText = "0 events";
 
-    public bool CanCopySelected => SelectedEntry is not null;
+    public int SelectedCount => _selectedEntries.Count;
+    public string CopySelectedButtonLabel => SelectedCount > 1 ? $"Copy ({SelectedCount})" : "Copy Row";
+    public bool CanCopySelected => _selectedEntries.Count > 0 || SelectedEntry is not null;
     public bool CanCopyAll => Entries.Count > 0;
     public bool CanClear => _allEntries.Count > 0;
 
@@ -97,6 +100,25 @@ public sealed partial class EventLogToolViewModel : Tool
 
     partial void OnFilterTextChanged(string value) => ApplyFilter();
     partial void OnSelectedEntryChanged(EventLogRowViewModel? value) => NotifyCommandStates();
+
+    public void UpdateSelectedEntries(IEnumerable<EventLogRowViewModel> selected)
+    {
+        var set = selected.ToHashSet();
+        _selectedEntries.Clear();
+        foreach (var row in Entries)
+        {
+            if (set.Contains(row))
+            {
+                _selectedEntries.Add(row);
+            }
+        }
+
+        SelectedEntry = _selectedEntries.LastOrDefault();
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(CopySelectedButtonLabel));
+        OnPropertyChanged(nameof(CanCopySelected));
+        NotifyCommandStates();
+    }
 
     private void OnEntryLogged(object? sender, DiagnosticLogEntry entry)
     {
@@ -157,21 +179,43 @@ public sealed partial class EventLogToolViewModel : Tool
     [RelayCommand(CanExecute = nameof(CanCopySelected))]
     private async Task CopySelectedRowAsync()
     {
-        if (SelectedEntry is not null)
+        var rows = GetEffectiveSelectedEntries();
+        if (rows.Count == 0)
         {
-            await _dialogs.CopyTextToClipboardAsync(SelectedEntry.FormatForClipboard());
-            SummaryText = "Copied selected event log line to clipboard.";
+            return;
         }
+
+        var text = string.Join(Environment.NewLine, rows.Select(r => r.FormatForClipboard()));
+        await _dialogs.CopyTextToClipboardAsync(text);
+        SummaryText = rows.Count == 1
+            ? "Copied selected event log line to clipboard."
+            : $"Copied {rows.Count} selected event log lines to clipboard.";
     }
 
     [RelayCommand(CanExecute = nameof(CanCopySelected))]
     private async Task CopySelectedMessageAsync()
     {
-        if (SelectedEntry is not null)
+        var rows = GetEffectiveSelectedEntries();
+        if (rows.Count == 0)
         {
-            await _dialogs.CopyTextToClipboardAsync(SelectedEntry.Message);
-            SummaryText = "Copied selected event message to clipboard.";
+            return;
         }
+
+        var text = string.Join(Environment.NewLine, rows.Select(r => r.Message));
+        await _dialogs.CopyTextToClipboardAsync(text);
+        SummaryText = rows.Count == 1
+            ? "Copied selected event message to clipboard."
+            : $"Copied {rows.Count} selected event messages to clipboard.";
+    }
+
+    private IReadOnlyList<EventLogRowViewModel> GetEffectiveSelectedEntries()
+    {
+        if (_selectedEntries.Count > 0)
+        {
+            return _selectedEntries;
+        }
+
+        return SelectedEntry is not null ? [SelectedEntry] : [];
     }
 
     [RelayCommand(CanExecute = nameof(CanCopyAll))]
@@ -187,8 +231,12 @@ public sealed partial class EventLogToolViewModel : Tool
     {
         _logger.Clear();
         _allEntries.Clear();
+        _selectedEntries.Clear();
         Entries.Clear();
         SelectedEntry = null;
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(CopySelectedButtonLabel));
+        OnPropertyChanged(nameof(CanCopySelected));
         UpdateSummaryAndCommands();
     }
 }

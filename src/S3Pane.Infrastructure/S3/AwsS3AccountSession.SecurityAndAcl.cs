@@ -31,6 +31,11 @@ public sealed partial class AwsS3AccountSession
             _logger.LogSuccess(Profile.Id, Profile.DisplayName, "GetObjectAcl", $"Loaded {info.Grants.Count} ACL grant(s).", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
             return info;
         }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "GetObjectAcl", ex.Message, bucket: bucketName, key: key, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogError(Profile.Id, Profile.DisplayName, "GetObjectAcl", ex.Message, bucket: bucketName, key: key, durationMs: sw.ElapsedMilliseconds);
@@ -46,15 +51,28 @@ public sealed partial class AwsS3AccountSession
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        var res = await _client.PutObjectAclAsync(new PutObjectAclRequest
+        try
         {
-            BucketName = bucketName,
-            Key = key,
-            VersionId = string.IsNullOrWhiteSpace(versionId) ? null : versionId,
-            ACL = S3CannedACL.FindValue(cannedAcl.Trim())
-        }, ct);
+            var res = await _client.PutObjectAclAsync(new PutObjectAclRequest
+            {
+                BucketName = bucketName,
+                Key = key,
+                VersionId = string.IsNullOrWhiteSpace(versionId) ? null : versionId,
+                ACL = S3CannedACL.FindValue(cannedAcl.Trim())
+            }, ct);
 
-        _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Applied canned ACL '{cannedAcl}'.", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+            _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Applied canned ACL '{cannedAcl}'.", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutObjectAcl", ex.Message, bucket: bucketName, key: key, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutObjectAcl", ex.Message, bucket: bucketName, key: key, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
     }
 
     public async Task PutObjectAclGrantsAsync(
@@ -65,9 +83,82 @@ public sealed partial class AwsS3AccountSession
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
+        var normalizedVersionId = string.IsNullOrWhiteSpace(versionId) ? null : versionId;
+        var equivalentCanned = S3PathHelper.DetectEquivalentCannedAcl(acl);
+
+        try
+        {
+            var statusCode = await PutObjectAclXmlAsync(bucketName, key, acl, includeOwnerDisplayName: true, normalizedVersionId, ct);
+            _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Saved {acl.Grants.Count} custom ACL grant(s).", bucket: bucketName, key: key, statusCode: (int)statusCode, durationMs: sw.ElapsedMilliseconds);
+        }
+        catch (AmazonS3Exception ex) when (IsXmlAclRejectedError(ex))
+        {
+            // Many S3-compatible providers (Ceph RGW, vStorage, MinIO, R2, B2) reject XML AccessControlPolicy bodies
+            // (or Owner.DisplayName / AWSSDK v4 checksum headers) with 400 InvalidArgument / 501 NotImplemented.
+            if (equivalentCanned is not null)
+            {
+                _logger.LogWarning(
+                    Profile.Id,
+                    Profile.DisplayName,
+                    "PutObjectAcl",
+                    $"XML ACL grants rejected (HTTP {(int)ex.StatusCode} {ex.ErrorCode}); retrying with equivalent canned ACL '{equivalentCanned}'.",
+                    bucket: bucketName,
+                    key: key);
+
+                await PutObjectCannedAclAsync(bucketName, key, equivalentCanned, normalizedVersionId, ct);
+                return;
+            }
+
+            // For custom non-canned grants, retry once omitting Owner.DisplayName (some providers reject DisplayName on PutObjectAcl XML)
+            if (!string.IsNullOrWhiteSpace(acl.OwnerDisplayName))
+            {
+                try
+                {
+                    var retryStatusCode = await PutObjectAclXmlAsync(bucketName, key, acl, includeOwnerDisplayName: false, normalizedVersionId, ct);
+                    _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Saved {acl.Grants.Count} custom ACL grant(s) (without Owner DisplayName).", bucket: bucketName, key: key, statusCode: (int)retryStatusCode, durationMs: sw.ElapsedMilliseconds);
+                    return;
+                }
+                catch (AmazonS3Exception retryEx)
+                {
+                    ex = retryEx;
+                }
+            }
+
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutObjectAcl", ex.Message, bucket: bucketName, key: key, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw new InvalidOperationException(
+                $"Provider rejected custom XML ACL grants (HTTP {(int)ex.StatusCode} {ex.ErrorCode}). " +
+                "This S3 provider may only support Canned ACL presets (private, public-read, public-read-write, authenticated-read).",
+                ex);
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutObjectAcl", ex.Message, bucket: bucketName, key: key, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutObjectAcl", ex.Message, bucket: bucketName, key: key, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
+    }
+
+    private async Task<HttpStatusCode> PutObjectAclXmlAsync(
+        string bucketName,
+        string key,
+        ObjectAclInfo acl,
+        bool includeOwnerDisplayName,
+        string? versionId,
+        CancellationToken ct)
+    {
         var s3Acl = new S3AccessControlList
         {
-            Owner = new Owner { Id = acl.OwnerId, DisplayName = acl.OwnerDisplayName },
+            Owner = new Owner
+            {
+                Id = acl.OwnerId,
+                DisplayName = includeOwnerDisplayName && !string.IsNullOrWhiteSpace(acl.OwnerDisplayName)
+                    ? acl.OwnerDisplayName
+                    : null
+            },
             Grants = acl.Grants.Select(ToS3Grant).ToList()
         };
 
@@ -75,11 +166,24 @@ public sealed partial class AwsS3AccountSession
         {
             BucketName = bucketName,
             Key = key,
-            VersionId = string.IsNullOrWhiteSpace(versionId) ? null : versionId,
+            VersionId = versionId,
             AccessControlPolicy = s3Acl
         }, ct);
 
-        _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Saved {acl.Grants.Count} custom ACL grant(s).", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+        return res.HttpStatusCode;
+    }
+
+    private static bool IsXmlAclRejectedError(AmazonS3Exception ex)
+    {
+        if (string.Equals(ex.ErrorCode, "AccessControlListNotSupported", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented ||
+               string.Equals(ex.ErrorCode, "InvalidArgument", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ex.ErrorCode, "MalformedACLError", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ex.ErrorCode, "NotImplemented", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<ObjectAclInfo> GetBucketAclAsync(string bucketName, CancellationToken ct = default)
@@ -94,13 +198,26 @@ public sealed partial class AwsS3AccountSession
     public async Task PutBucketCannedAclAsync(string bucketName, string cannedAcl, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        var res = await _client.PutBucketAclAsync(new PutBucketAclRequest
+        try
         {
-            BucketName = bucketName,
-            ACL = S3CannedACL.FindValue(cannedAcl.Trim())
-        }, ct);
+            var res = await _client.PutBucketAclAsync(new PutBucketAclRequest
+            {
+                BucketName = bucketName,
+                ACL = S3CannedACL.FindValue(cannedAcl.Trim())
+            }, ct);
 
-        _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutBucketAcl", $"Applied bucket canned ACL '{cannedAcl}'.", bucket: bucketName, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+            _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutBucketAcl", $"Applied bucket canned ACL '{cannedAcl}'.", bucket: bucketName, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutBucketAcl", ex.Message, bucket: bucketName, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PutBucketAcl", ex.Message, bucket: bucketName, durationMs: sw.ElapsedMilliseconds);
+            throw;
+        }
     }
 
     public async Task<BucketObjectLockDefaultConfig> GetBucketObjectLockConfigAsync(string bucketName, CancellationToken ct = default)

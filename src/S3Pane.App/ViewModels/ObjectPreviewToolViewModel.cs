@@ -13,8 +13,9 @@ namespace S3Pane.App.ViewModels;
 
 public sealed partial class ObjectPreviewToolViewModel : Tool
 {
-    private const int DefaultPreviewMaxBytes = 262_144; // 256 KB
-    private const int ImagePreviewMaxBytes = 4 * 1024 * 1024; // 4 MB
+    private const int BinaryPreviewMaxBytes = 8_192; // 8 KB for binary magic-byte inspection & Hex view
+    private const int DefaultPreviewMaxBytes = 262_144; // 256 KB for text/code preview
+    private const int ImagePreviewMaxBytes = 4 * 1024 * 1024; // 4 MB for safe inline image preview
 
     private readonly IMultiAccountConnectionPool _pool;
     private readonly IDialogService _dialogs;
@@ -23,16 +24,21 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
     private ObjectPreviewSlice? _lastSlice;
     private string? _loadedTargetKey;
 
-    [ObservableProperty] private string _statusBanner = "Select an object to preview (loads only the first 256 KB via HTTP Range).";
+    [ObservableProperty] private string _statusBanner = "Select an object to preview (HTTP Range only — 8 KB for binary, up to 256 KB for text, up to 4 MB for images).";
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _showTextEditor;
     [ObservableProperty] private bool _showImagePreview;
+    [ObservableProperty] private bool _showBinarySummary;
     [ObservableProperty] private bool _forceHexMode;
     [ObservableProperty] private bool _hasPreview;
+    [ObservableProperty] private string _binarySummaryTitle = string.Empty;
+    [ObservableProperty] private string _binarySummaryDetails = string.Empty;
+    [ObservableProperty] private string _binaryFirstBytesPreview = string.Empty;
     [ObservableProperty] private TextDocument _document = new();
     [ObservableProperty] private Bitmap? _previewBitmap;
 
     public bool CanCopyText => ShowTextEditor && !string.IsNullOrEmpty(Document.Text);
+    public string HexToggleButtonLabel => ForceHexMode ? "Exit Hex View" : "Inspect Hex (8 KB)";
 
     public ObjectPreviewToolViewModel(IMultiAccountConnectionPool pool, IDialogService dialogs, SharedObjectCache sharedCache)
     {
@@ -45,6 +51,7 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
     }
 
     partial void OnHasPreviewChanged(bool value) => ToggleHexModeCommand.NotifyCanExecuteChanged();
+    partial void OnForceHexModeChanged(bool value) => OnPropertyChanged(nameof(HexToggleButtonLabel));
     partial void OnShowTextEditorChanged(bool value) => CopyPreviewTextCommand.NotifyCanExecuteChanged();
     partial void OnDocumentChanged(TextDocument value) => CopyPreviewTextCommand.NotifyCanExecuteChanged();
 
@@ -66,6 +73,8 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
             return;
         }
 
+        ForceHexMode = false;
+
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
@@ -86,7 +95,13 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
         }
 
         var isLikelyImage = S3PathHelper.IsImageContentType(null, item.Key);
-        var maxBytes = isLikelyImage ? ImagePreviewMaxBytes : DefaultPreviewMaxBytes;
+        var isOversizedImage = isLikelyImage && item.SizeBytes > ImagePreviewMaxBytes;
+        var isKnownBinary = !isLikelyImage && S3PathHelper.IsKnownBinaryExtension(item.Key);
+        var maxBytes = isOversizedImage || isKnownBinary
+            ? BinaryPreviewMaxBytes
+            : isLikelyImage
+                ? ImagePreviewMaxBytes
+                : DefaultPreviewMaxBytes;
 
         if (!forceRefresh && _sharedCache.TryGetPayloadSlice(item.Address, item.ETag, maxBytes, out var cachedSlice) && cachedSlice is not null)
         {
@@ -178,17 +193,19 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
                     PreviewBitmap = new Bitmap(ms);
                     ShowImagePreview = true;
                     ShowTextEditor = false;
+                    ShowBinarySummary = false;
                     StatusBanner = $"{prefix}{slice.Address.Key}  •  {headerCheck.Format} {PreviewBitmap.PixelSize.Width}×{PreviewBitmap.PixelSize.Height}{truncation}";
                     return;
                 }
                 catch
                 {
-                    // Fall back to hex view if image decoding fails
+                    // Fall back to summary/hex view if image decoding fails
                 }
             }
             else
             {
                 ShowImagePreview = false;
+                ShowBinarySummary = false;
                 ShowTextEditor = true;
                 Document = new TextDocument($"{headerCheck.RejectionReason}\n\n{S3PathHelper.FormatHexDump(slice.Bytes, maxBytes: 4096)}");
                 StatusBanner = $"⛔ {prefix}{slice.Address.Key}  •  Blocked unsafe image header";
@@ -197,18 +214,48 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
         }
 
         ShowImagePreview = false;
-        ShowTextEditor = true;
 
         if (!ForceHexMode && S3PathHelper.IsTextContentType(slice.ContentType, slice.Address.Key))
         {
+            ShowBinarySummary = false;
+            ShowTextEditor = true;
             Document = new TextDocument(Encoding.UTF8.GetString(slice.Bytes));
             StatusBanner = $"{prefix}{slice.Address.Key}  •  Text ({slice.ContentType}){truncation}";
+            return;
         }
-        else
+
+        if (ForceHexMode)
         {
-            Document = new TextDocument(S3PathHelper.FormatHexDump(slice.Bytes, maxBytes: 8192));
+            ShowBinarySummary = false;
+            ShowTextEditor = true;
+            Document = new TextDocument(S3PathHelper.FormatHexDump(slice.Bytes, maxBytes: BinaryPreviewMaxBytes));
             StatusBanner = $"{prefix}{slice.Address.Key}  •  Hex View ({slice.ContentType}){truncation}";
+            return;
         }
+
+        // Default clean summary card for binary or oversized objects (only fetched up to 8 KB via HTTP Range)
+        ShowTextEditor = false;
+        ShowBinarySummary = true;
+        Document = new TextDocument(string.Empty);
+
+        var fileName = Path.GetFileName(slice.Address.Key);
+        var signature = S3PathHelper.DetectMagicSignature(slice.Bytes);
+        var headLen = Math.Min(slice.Bytes.Length, 16);
+        BinaryFirstBytesPreview = headLen > 0
+            ? string.Join(' ', slice.Bytes.Take(headLen).Select(b => b.ToString("X2")))
+            : "(0 bytes)";
+
+        var oversizedNote = S3PathHelper.IsImageContentType(slice.ContentType, slice.Address.Key) && slice.TotalSizeBytes > ImagePreviewMaxBytes
+            ? $"\nImage exceeds the {S3PathHelper.FormatByteSize(ImagePreviewMaxBytes)} inline preview cap — double-click or press Space for Quick Look / Download."
+            : string.Empty;
+
+        BinarySummaryTitle = $"📦 {fileName}  •  {S3PathHelper.FormatByteSize(slice.TotalSizeBytes)}";
+        BinarySummaryDetails =
+            $"Detected Signature:  {signature}\n" +
+            $"Content-Type:        {slice.ContentType}\n" +
+            $"Range Sample Loaded: {S3PathHelper.FormatByteSize(slice.Bytes.Length)} of {S3PathHelper.FormatByteSize(slice.TotalSizeBytes)} (RAM-only, full file NOT downloaded)" +
+            oversizedNote;
+        StatusBanner = $"{prefix}{slice.Address.Key}  •  {signature} ({S3PathHelper.FormatByteSize(slice.TotalSizeBytes)})";
     }
 
     private void ClearPreview(string message)
@@ -217,6 +264,10 @@ public sealed partial class ObjectPreviewToolViewModel : Tool
         HasPreview = false;
         ShowImagePreview = false;
         ShowTextEditor = false;
+        ShowBinarySummary = false;
+        BinarySummaryTitle = string.Empty;
+        BinarySummaryDetails = string.Empty;
+        BinaryFirstBytesPreview = string.Empty;
         DetachAndDisposePreviewBitmap();
         Document = new TextDocument(string.Empty);
         StatusBanner = message;

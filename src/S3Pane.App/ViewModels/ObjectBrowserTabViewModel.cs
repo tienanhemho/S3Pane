@@ -43,6 +43,8 @@ public sealed partial class ObjectBrowserTabViewModel : Document
     private CancellationTokenSource? _galleryCts;
     private CancellationTokenSource? _filterDebounceCts;
     private CancellationTokenSource? _autoRefreshDebounceCts;
+    private readonly HashSet<ObjectRowViewModel> _selectedGridRows = [];
+    private ObjectRowViewModel? _selectionAnchorRow;
     private int _gridColumns = 5;
     private bool _isDisposed;
     private readonly IBrush _accentBrush;
@@ -64,11 +66,16 @@ public sealed partial class ObjectBrowserTabViewModel : Document
     [ObservableProperty] private bool _hasMorePages;
     [ObservableProperty] private string _statusSummary = "Ready";
     [ObservableProperty] private ObjectRowViewModel? _selectedRow;
+    [ObservableProperty] private int _selectedCount;
     [ObservableProperty] private bool _hasSelection;
     [ObservableProperty] private bool _hasFileSelection;
     [ObservableProperty] private BrowserViewMode _viewMode = BrowserViewMode.Details;
     [ObservableProperty] private bool _isThumbnailsPaused;
     [ObservableProperty] private bool _isServerSearchActive;
+    [ObservableProperty] private bool _isCompactToolbar;
+    [ObservableProperty] private bool _isNarrowToolbar;
+    [ObservableProperty] private bool _isDragDropTargetActive;
+    [ObservableProperty] private string _dragDropOverlayText = string.Empty;
 
     // Gallery stage properties
     [ObservableProperty] private Bitmap? _galleryPreviewBitmap;
@@ -92,6 +99,19 @@ public sealed partial class ObjectBrowserTabViewModel : Document
     public bool IsGridView => ViewMode is BrowserViewMode.MediumGrid or BrowserViewMode.LargeGrid;
     public bool IsGalleryView => ViewMode == BrowserViewMode.Gallery;
     public bool IsVisualThumbnailMode => ViewMode != BrowserViewMode.Details;
+    public bool IsWideToolbar => !IsCompactToolbar;
+    public string UpButtonContent => IsCompactToolbar ? "⬆" : "⬆ Up";
+    public string CompactUploadContent => IsNarrowToolbar ? "⬆" : "⬆ Upload";
+    public string PauseThumbnailsMenuHeader => IsThumbnailsPaused ? "▶ Resume Thumbnails" : "⏸ Pause Thumbnails";
+
+    public string CurrentViewModeBadge => ViewMode switch
+    {
+        BrowserViewMode.MediumGrid => IsNarrowToolbar ? "▦ ▾" : "▦ Grid ▾",
+        BrowserViewMode.LargeGrid => IsNarrowToolbar ? "⊞ ▾" : "⊞ Large ▾",
+        BrowserViewMode.Gallery => IsNarrowToolbar ? "🖼 ▾" : "🖼 Gallery ▾",
+        _ => IsNarrowToolbar ? "☰ ▾" : "☰ Details ▾"
+    };
+
     public double GridTileWidth => ViewMode == BrowserViewMode.LargeGrid ? 216 : 148;
     public double GridTileHeight => ViewMode == BrowserViewMode.LargeGrid ? 218 : 148;
     public double GridThumbHeight => ViewMode == BrowserViewMode.LargeGrid ? 150 : 88;
@@ -141,22 +161,23 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                     width: new GridLength(3, GridUnitType.Star),
                     options: new TextColumnOptions<ObjectRowViewModel>
                     {
+                        MinWidth = new GridLength(180, GridUnitType.Pixel),
                         CompareAscending = (a, b) => CompareRows(a, b, ascending: true),
                         CompareDescending = (a, b) => CompareRows(a, b, ascending: false)
                     }),
                 new TextColumn<ObjectRowViewModel, string>(
                     "Size",
                     x => x.DisplaySize,
-                    width: new GridLength(105),
+                    width: new GridLength(90),
                     options: new TextColumnOptions<ObjectRowViewModel>
                     {
                         CompareAscending = (a, b) => (a?.SizeBytes ?? -1).CompareTo(b?.SizeBytes ?? -1),
                         CompareDescending = (a, b) => (b?.SizeBytes ?? -1).CompareTo(a?.SizeBytes ?? -1)
                     }),
-                new TextColumn<ObjectRowViewModel, string>("Type", x => x.TypeLabel, width: new GridLength(85)),
-                new TextColumn<ObjectRowViewModel, string>("Last Modified", x => x.LastModifiedDisplay, width: new GridLength(155)),
-                new TextColumn<ObjectRowViewModel, string>("Storage Class", x => x.StorageClass, width: new GridLength(115)),
-                new TextColumn<ObjectRowViewModel, string>("ETag", x => x.ETag, width: new GridLength(165))
+                new TextColumn<ObjectRowViewModel, string>("Type", x => x.TypeLabel, width: new GridLength(72)),
+                new TextColumn<ObjectRowViewModel, string>("Last Modified", x => x.LastModifiedDisplay, width: new GridLength(145)),
+                new TextColumn<ObjectRowViewModel, string>("Storage Class", x => x.StorageClass, width: new GridLength(105)),
+                new TextColumn<ObjectRowViewModel, string>("ETag", x => x.ETag, width: new GridLength(140))
             }
         };
 
@@ -213,6 +234,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         OnPropertyChanged(nameof(IsGridView));
         OnPropertyChanged(nameof(IsGalleryView));
         OnPropertyChanged(nameof(IsVisualThumbnailMode));
+        OnPropertyChanged(nameof(CurrentViewModeBadge));
         OnPropertyChanged(nameof(GridTileWidth));
         OnPropertyChanged(nameof(GridTileHeight));
         OnPropertyChanged(nameof(GridThumbHeight));
@@ -222,18 +244,42 @@ public sealed partial class ObjectBrowserTabViewModel : Document
             CancelAndReleaseAllThumbnails();
             VirtualizedGridRows.Clear();
             ClearGalleryPreview();
+            ResetGridSelectionInternal();
         }
         else if (value is BrowserViewMode.MediumGrid or BrowserViewMode.LargeGrid)
         {
             ClearGalleryPreview();
+            // Carry over active Details selection into Thumbnails Grid seamlessly
+            if (_selectedGridRows.Count == 0)
+            {
+                if (GridSource.RowSelection is { SelectedItems.Count: > 0 } sel)
+                {
+                    foreach (var item in sel.SelectedItems.Where(r => r is not null).Cast<ObjectRowViewModel>())
+                    {
+                        _selectedGridRows.Add(item);
+                        item.IsSelected = true;
+                    }
+                }
+                else if (SelectedRow is not null)
+                {
+                    _selectedGridRows.Add(SelectedRow);
+                    SelectedRow.IsSelected = true;
+                }
+
+                _selectionAnchorRow = SelectedRow ?? _selectedGridRows.FirstOrDefault();
+            }
+
             RebuildVirtualizedGridRows();
+            SyncGridSelectionSummary();
         }
         else if (value == BrowserViewMode.Gallery)
         {
             VirtualizedGridRows.Clear();
+            ResetGridSelectionInternal();
             var target = SelectedRow ?? DisplayedRows.FirstOrDefault(r => !r.IsPrefix) ?? DisplayedRows.FirstOrDefault();
             if (target is not null)
             {
+                target.IsSelected = true;
                 SelectedRow = target;
                 _ = LoadGalleryPreviewAsync(target);
             }
@@ -242,18 +288,23 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
     partial void OnSelectedRowChanged(ObjectRowViewModel? oldValue, ObjectRowViewModel? newValue)
     {
-        if (oldValue is not null)
+        // In Thumbnails Grid mode, IsSelected is managed across multiple rows by _selectedGridRows
+        if (!IsGridView)
         {
-            oldValue.IsSelected = false;
+            if (oldValue is not null)
+            {
+                oldValue.IsSelected = false;
+            }
+
+            if (newValue is not null)
+            {
+                newValue.IsSelected = true;
+            }
         }
 
-        if (newValue is not null)
+        if (!IsDetailsView && !IsGridView)
         {
-            newValue.IsSelected = true;
-        }
-
-        if (!IsDetailsView)
-        {
+            SelectedCount = newValue is not null ? 1 : 0;
             HasSelection = newValue is not null;
             HasFileSelection = newValue is { IsPrefix: false };
             _onObjectSelected(Account, newValue?.Item, IsRequesterPays);
@@ -271,6 +322,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
     partial void OnIsThumbnailsPausedChanged(bool value)
     {
+        OnPropertyChanged(nameof(PauseThumbnailsMenuHeader));
         if (value)
         {
             CancelPendingThumbnailDownloads();
@@ -279,6 +331,32 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         {
             RebuildVirtualizedGridRows();
         }
+    }
+
+    partial void OnIsCompactToolbarChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsWideToolbar));
+        OnPropertyChanged(nameof(UpButtonContent));
+    }
+
+    partial void OnIsNarrowToolbarChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CompactUploadContent));
+        OnPropertyChanged(nameof(CurrentViewModeBadge));
+    }
+
+    public void UpdateToolbarViewportWidth(double viewportWidth)
+    {
+        if (viewportWidth <= 0)
+        {
+            return;
+        }
+
+        // Hysteresis deadband prevents toolbar flicker when dragging the Dual-Pane splitter
+        var compact = IsCompactToolbar ? viewportWidth < 1050 : viewportWidth < 1000;
+        var narrow = IsNarrowToolbar ? viewportWidth < 600 : viewportWidth < 560;
+        IsCompactToolbar = compact;
+        IsNarrowToolbar = narrow;
     }
 
     public async Task InitializeAsync() => await LoadPrefixAsync(CurrentPrefix, append: false, forceRefresh: false, recordHistory: false);
@@ -427,6 +505,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         IsLoading = true;
         IsServerSearchActive = true;
         CancelAndReleaseAllThumbnails();
+        ResetGridSelectionInternal();
         _allLoadedRows.Clear();
         DisplayedRows.Clear();
         VirtualizedGridRows.Clear();
@@ -738,7 +817,220 @@ public sealed partial class ObjectBrowserTabViewModel : Document
             return selection.SelectedItems.Where(r => r is not null).Cast<ObjectRowViewModel>().ToList();
         }
 
+        if (IsGridView && _selectedGridRows.Count > 0)
+        {
+            var ordered = new List<ObjectRowViewModel>(_selectedGridRows.Count);
+            foreach (var row in DisplayedRows)
+            {
+                if (_selectedGridRows.Contains(row))
+                {
+                    ordered.Add(row);
+                }
+            }
+
+            if (ordered.Count > 0)
+            {
+                return ordered;
+            }
+        }
+
         return SelectedRow is not null ? [SelectedRow] : [];
+    }
+
+    /// <summary>
+    /// Handles single-click, Ctrl+Click toggle, Shift+Click range, and checkmark multi-select in Thumbnails Grid.
+    /// Returns true when clicking an already-selected card in a multi-selection was preserved for potential Drag &amp; Drop.
+    /// </summary>
+    public bool SelectGridCard(
+        ObjectRowViewModel row,
+        bool toggleModifier,
+        bool rangeModifier,
+        bool preserveIfAlreadySelected = false)
+    {
+        if (rangeModifier)
+        {
+            var anchor = _selectionAnchorRow ?? SelectedRow ?? row;
+            var anchorIdx = DisplayedRows.IndexOf(anchor);
+            var targetIdx = DisplayedRows.IndexOf(row);
+
+            if (!toggleModifier)
+            {
+                foreach (var existing in _selectedGridRows)
+                {
+                    existing.IsSelected = false;
+                }
+
+                _selectedGridRows.Clear();
+            }
+
+            if (anchorIdx >= 0 && targetIdx >= 0)
+            {
+                var start = Math.Min(anchorIdx, targetIdx);
+                var end = Math.Max(anchorIdx, targetIdx);
+                for (var i = start; i <= end; i++)
+                {
+                    var item = DisplayedRows[i];
+                    item.IsSelected = true;
+                    _selectedGridRows.Add(item);
+                }
+            }
+            else
+            {
+                row.IsSelected = true;
+                _selectedGridRows.Add(row);
+            }
+
+            _selectionAnchorRow ??= anchor;
+            SelectedRow = row;
+            SyncGridSelectionSummary();
+            return false;
+        }
+
+        if (toggleModifier)
+        {
+            if (_selectedGridRows.Remove(row))
+            {
+                row.IsSelected = false;
+                if (ReferenceEquals(SelectedRow, row))
+                {
+                    SelectedRow = _selectedGridRows.FirstOrDefault();
+                }
+            }
+            else
+            {
+                _selectedGridRows.Add(row);
+                row.IsSelected = true;
+                _selectionAnchorRow = row;
+                SelectedRow = row;
+            }
+
+            SyncGridSelectionSummary();
+            return false;
+        }
+
+        if (preserveIfAlreadySelected && _selectedGridRows.Contains(row) && _selectedGridRows.Count > 1)
+        {
+            // Keep full multi-selection intact so user can drag all selected thumbnails or open context menu
+            return true;
+        }
+
+        foreach (var existing in _selectedGridRows)
+        {
+            existing.IsSelected = false;
+        }
+
+        _selectedGridRows.Clear();
+        _selectedGridRows.Add(row);
+        row.IsSelected = true;
+        _selectionAnchorRow = row;
+        SelectedRow = row;
+        SyncGridSelectionSummary();
+        return false;
+    }
+
+    public void SelectAllDisplayed()
+    {
+        if (DisplayedRows.Count == 0)
+        {
+            return;
+        }
+
+        if (IsDetailsView)
+        {
+            if (GridSource.RowSelection is { } selection)
+            {
+                selection.BeginBatchUpdate();
+                try
+                {
+                    for (var i = 0; i < DisplayedRows.Count; i++)
+                    {
+                        selection.Select(new IndexPath(i));
+                    }
+                }
+                finally
+                {
+                    selection.EndBatchUpdate();
+                }
+            }
+
+            return;
+        }
+
+        if (IsGridView)
+        {
+            _selectedGridRows.Clear();
+            foreach (var row in DisplayedRows)
+            {
+                row.IsSelected = true;
+                _selectedGridRows.Add(row);
+            }
+
+            _selectionAnchorRow = DisplayedRows[0];
+            SelectedRow = DisplayedRows[0];
+            SyncGridSelectionSummary();
+        }
+    }
+
+    public void ClearSelection()
+    {
+        if (IsDetailsView)
+        {
+            GridSource.RowSelection?.Clear();
+            SelectedRow = null;
+            SelectedCount = 0;
+            HasSelection = false;
+            HasFileSelection = false;
+            UpdateListingStatusSummary();
+            return;
+        }
+
+        ResetGridSelectionInternal();
+        SelectedRow = null;
+        SelectedCount = 0;
+        HasSelection = false;
+        HasFileSelection = false;
+        _onObjectSelected(Account, null, IsRequesterPays);
+        OnPropertyChanged(nameof(CanOpenSelectedExternal));
+        QuickLookSelectedCommand.NotifyCanExecuteChanged();
+        OpenSelectedExternalCommand.NotifyCanExecuteChanged();
+        UpdateListingStatusSummary();
+    }
+
+    private void ResetGridSelectionInternal()
+    {
+        foreach (var row in _selectedGridRows)
+        {
+            row.IsSelected = false;
+        }
+
+        _selectedGridRows.Clear();
+        _selectionAnchorRow = null;
+    }
+
+    private void SyncGridSelectionSummary()
+    {
+        SelectedCount = _selectedGridRows.Count;
+        HasSelection = _selectedGridRows.Count > 0;
+        HasFileSelection = _selectedGridRows.Any(r => !r.IsPrefix);
+
+        var primary = SelectedRow is not null && _selectedGridRows.Contains(SelectedRow)
+            ? SelectedRow
+            : _selectedGridRows.FirstOrDefault();
+
+        _onObjectSelected(Account, primary?.Item, IsRequesterPays);
+        OnPropertyChanged(nameof(CanOpenSelectedExternal));
+        QuickLookSelectedCommand.NotifyCanExecuteChanged();
+        OpenSelectedExternalCommand.NotifyCanExecuteChanged();
+
+        if (_selectedGridRows.Count > 1)
+        {
+            var selectedBytes = _selectedGridRows.Where(r => !r.IsPrefix).Sum(r => r.SizeBytes);
+            StatusSummary = $"{_selectedGridRows.Count:N0} items selected ({S3PathHelper.FormatByteSize(selectedBytes)})  •  Drag to Copy/Shift+Move, Del to Delete, Esc to clear";
+        }
+        else if (!IsLoading)
+        {
+            UpdateListingStatusSummary();
+        }
     }
 
     public async Task ActivateRowAsync(ObjectRowViewModel? row)
@@ -962,7 +1254,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
         var folderName = await _dialogs.ShowPromptAsync(
             "Create New Folder",
-            $"Create folder inside [{Account.Alias}] {BucketName}/{CurrentPrefix}",
+            $"Create folder inside s3://{Account.Alias}/{BucketName}/{CurrentPrefix}",
             "Folder name");
 
         if (string.IsNullOrWhiteSpace(folderName)) return;
@@ -990,13 +1282,17 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         }
     }
 
-    public void EnqueueLocalPathsUpload(IEnumerable<string> localPaths)
+    public void EnqueueLocalPathsUpload(IEnumerable<string> localPaths, string? targetPrefixOverride = null)
     {
         var snapshot = localPaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         if (snapshot.Count == 0)
         {
             return;
         }
+
+        var targetPrefix = targetPrefixOverride is not null
+            ? S3PathHelper.NormalizePrefix(targetPrefixOverride)
+            : CurrentPrefix;
 
         var hasDirectory = snapshot.Any(Directory.Exists);
         if (!hasDirectory)
@@ -1005,7 +1301,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
             {
                 if (File.Exists(path))
                 {
-                    EnqueueSingleFileUpload(path, Path.GetFileName(path));
+                    EnqueueSingleFileUpload(path, Path.GetFileName(path), targetPrefix);
                 }
             }
 
@@ -1013,7 +1309,6 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         }
 
         // Offload recursive folder enumeration to background thread with inaccessible/reparse protection
-        var targetPrefix = CurrentPrefix;
         StatusSummary = "Scanning dropped folder(s) for upload...";
         _ = Task.Run(() =>
         {
@@ -1228,15 +1523,81 @@ public sealed partial class ObjectBrowserTabViewModel : Document
             return;
         }
 
+        await TransferRowsToTargetAsync(selected, opposite, opposite.CurrentPrefix, move);
+    }
+
+    public bool CanAcceptDroppedRows(
+        ObjectBrowserTabViewModel sourceTab,
+        IReadOnlyList<ObjectRowViewModel> rows,
+        string destinationPrefix)
+    {
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        var normalizedDestPrefix = S3PathHelper.NormalizePrefix(destinationPrefix);
+        var sameBucket = sourceTab.Account.Id == Account.Id &&
+                         sourceTab.BucketName.Equals(BucketName, StringComparison.Ordinal);
+
+        if (!sameBucket)
+        {
+            return true;
+        }
+
+        // Accept if at least one dragged item targets a different key and is not dropping a folder into itself/child
+        foreach (var row in rows)
+        {
+            if (row.IsPrefix)
+            {
+                var srcFolderKey = S3PathHelper.NormalizePrefix(row.Item.Key);
+                if (!string.IsNullOrEmpty(srcFolderKey) &&
+                    normalizedDestPrefix.StartsWith(srcFolderKey, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var destFolderKey = S3PathHelper.CombinePrefixAndName(normalizedDestPrefix, row.Name.TrimEnd('/'), isFolder: true);
+                if (!srcFolderKey.Equals(destFolderKey, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                var destKey = S3PathHelper.CombinePrefixAndName(normalizedDestPrefix, row.Name);
+                if (!row.Item.Key.Equals(destKey, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public async Task TransferRowsToTargetAsync(
+        IReadOnlyList<ObjectRowViewModel> rowsToTransfer,
+        ObjectBrowserTabViewModel destinationTab,
+        string destinationPrefix,
+        bool move)
+    {
+        if (rowsToTransfer.Count == 0)
+        {
+            return;
+        }
+
         var sourceSession = _pool.GetSession(Account.Id);
-        var destSession = _pool.GetSession(opposite.Account.Id);
+        var destSession = _pool.GetSession(destinationTab.Account.Id);
         if (sourceSession is null || destSession is null)
         {
             await _dialogs.ShowMessageAsync("Disconnected", "Both source and destination accounts must be connected.");
             return;
         }
 
-        var sameAccount = Account.Id == opposite.Account.Id;
+        var targetPrefix = S3PathHelper.NormalizePrefix(destinationPrefix);
+        var sameAccount = Account.Id == destinationTab.Account.Id;
+        var sameBucket = sameAccount && BucketName.Equals(destinationTab.BucketName, StringComparison.Ordinal);
         var direction = (sameAccount, move) switch
         {
             (true, false) => TransferDirection.SameAccountCopy,
@@ -1249,18 +1610,16 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         var skippedSelf = 0;
         var emptyFoldersHandled = 0;
         IsLoading = true;
-        StatusSummary = $"Preparing {(move ? "move" : "copy")} to [{opposite.Account.Alias}] {opposite.BucketName}...";
+        StatusSummary = $"Preparing {(move ? "move" : "copy")} to s3://{destinationTab.Account.Alias}/{destinationTab.BucketName}/{targetPrefix}...";
 
         try
         {
-            foreach (var row in selected)
+            foreach (var row in rowsToTransfer)
             {
                 if (!row.IsPrefix)
                 {
-                    var destKey = S3PathHelper.CombinePrefixAndName(opposite.CurrentPrefix, row.Name);
-                    if (sameAccount &&
-                        BucketName.Equals(opposite.BucketName, StringComparison.Ordinal) &&
-                        row.Item.Key.Equals(destKey, StringComparison.Ordinal))
+                    var destKey = S3PathHelper.CombinePrefixAndName(targetPrefix, row.Name);
+                    if (sameBucket && row.Item.Key.Equals(destKey, StringComparison.Ordinal))
                     {
                         skippedSelf++;
                         continue;
@@ -1273,9 +1632,9 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                         SourceAccountName = Account.Alias,
                         SourceBucket = BucketName,
                         SourceKey = row.Item.Key,
-                        DestinationAccountId = opposite.Account.Id,
-                        DestinationAccountName = opposite.Account.Alias,
-                        DestinationBucket = opposite.BucketName,
+                        DestinationAccountId = destinationTab.Account.Id,
+                        DestinationAccountName = destinationTab.Account.Alias,
+                        DestinationBucket = destinationTab.BucketName,
                         DestinationKey = destKey,
                         TotalBytes = Math.Max(0, row.SizeBytes),
                         DeleteSourceOnSuccess = move
@@ -1284,22 +1643,29 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                 }
                 else
                 {
+                    var srcFolderKey = S3PathHelper.NormalizePrefix(row.Item.Key);
+                    if (sameBucket &&
+                        !string.IsNullOrEmpty(srcFolderKey) &&
+                        targetPrefix.StartsWith(srcFolderKey, StringComparison.Ordinal))
+                    {
+                        skippedSelf++;
+                        continue;
+                    }
+
                     var folderName = row.Name.TrimEnd('/');
                     StatusSummary = $"Scanning folder '{folderName}' for recursive {(move ? "move" : "copy")}...";
                     var children = await sourceSession.ListAllObjectsRecursiveAsync(BucketName, row.Item.Key, IsRequesterPays);
 
                     if (children.Count == 0)
                     {
-                        var destFolderKey = S3PathHelper.CombinePrefixAndName(opposite.CurrentPrefix, folderName, isFolder: true);
-                        if (sameAccount &&
-                            BucketName.Equals(opposite.BucketName, StringComparison.Ordinal) &&
-                            row.Item.Key.Equals(destFolderKey, StringComparison.Ordinal))
+                        var destFolderKey = S3PathHelper.CombinePrefixAndName(targetPrefix, folderName, isFolder: true);
+                        if (sameBucket && srcFolderKey.Equals(destFolderKey, StringComparison.Ordinal))
                         {
                             skippedSelf++;
                             continue;
                         }
 
-                        await destSession.CreateFolderAsync(opposite.BucketName, destFolderKey);
+                        await destSession.CreateFolderAsync(destinationTab.BucketName, destFolderKey);
                         if (move)
                         {
                             await sourceSession.DeleteObjectsAsync(BucketName, [row.Item.Key]);
@@ -1315,11 +1681,9 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                         var relPath = string.IsNullOrEmpty(folderName)
                             ? child.Name.TrimStart('/')
                             : $"{folderName}/{child.Name.TrimStart('/')}";
-                        var destKey = S3PathHelper.CombinePrefixAndName(opposite.CurrentPrefix, relPath);
+                        var destKey = S3PathHelper.CombinePrefixAndName(targetPrefix, relPath);
 
-                        if (sameAccount &&
-                            BucketName.Equals(opposite.BucketName, StringComparison.Ordinal) &&
-                            child.Key.Equals(destKey, StringComparison.Ordinal))
+                        if (sameBucket && child.Key.Equals(destKey, StringComparison.Ordinal))
                         {
                             skippedSelf++;
                             continue;
@@ -1332,9 +1696,9 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                             SourceAccountName = Account.Alias,
                             SourceBucket = BucketName,
                             SourceKey = child.Key,
-                            DestinationAccountId = opposite.Account.Id,
-                            DestinationAccountName = opposite.Account.Alias,
-                            DestinationBucket = opposite.BucketName,
+                            DestinationAccountId = destinationTab.Account.Id,
+                            DestinationAccountName = destinationTab.Account.Alias,
+                            DestinationBucket = destinationTab.BucketName,
                             DestinationKey = destKey,
                             TotalBytes = Math.Max(0, child.SizeBytes),
                             DeleteSourceOnSuccess = move
@@ -1360,8 +1724,8 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
             if (emptyFoldersHandled > 0)
             {
-                _sharedCache.InvalidatePrefix(opposite.Account.Id, opposite.BucketName, opposite.CurrentPrefix);
-                opposite.ScheduleAutoRefresh();
+                _sharedCache.InvalidatePrefix(destinationTab.Account.Id, destinationTab.BucketName, targetPrefix);
+                destinationTab.ScheduleAutoRefresh();
                 if (move)
                 {
                     _sharedCache.InvalidatePrefix(Account.Id, BucketName, CurrentPrefix);
@@ -1381,10 +1745,15 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
         var verb = move ? "Move" : "Copy";
         var mode = sameAccount ? "Server-Side" : "Zero-Disk Cross-Account RAM Stream";
-        var extra = skippedSelf > 0 ? $" ({skippedSelf} identical target skipped)" : string.Empty;
-        StatusSummary = $"Queued {queued} {mode} {verb}(s)" +
-                        (emptyFoldersHandled > 0 ? $" + {emptyFoldersHandled} empty folder(s)" : string.Empty) +
-                        $" -> [{opposite.Account.Alias}] {opposite.BucketName}/{opposite.CurrentPrefix}{extra}";
+        var extra = skippedSelf > 0 ? $" ({skippedSelf} identical/self target skipped)" : string.Empty;
+        var summary = $"Queued {queued} {mode} {verb}(s)" +
+                      (emptyFoldersHandled > 0 ? $" + {emptyFoldersHandled} empty folder(s)" : string.Empty) +
+                      $" -> s3://{destinationTab.Account.Alias}/{destinationTab.BucketName}/{targetPrefix}{extra}";
+        StatusSummary = summary;
+        if (!ReferenceEquals(destinationTab, this))
+        {
+            destinationTab.StatusSummary = summary;
+        }
     }
 
     [RelayCommand]
@@ -1442,8 +1811,8 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         }
 
         var confirmMsg = selectedFolders.Count > 0
-            ? $"Permanently delete {selectedFolders.Count} folder(s) and {fileObjectCount:N0} object(s) recursively from [{Account.Alias}] {BucketName}?\n\nAll nested files inside the selected folder(s) will be deleted."
-            : $"Permanently delete {keysToDelete.Count} selected object(s) from [{Account.Alias}] {BucketName}?";
+            ? $"Permanently delete {selectedFolders.Count} folder(s) and {fileObjectCount:N0} object(s) recursively from s3://{Account.Alias}/{BucketName}/{CurrentPrefix}?\n\nAll nested files inside the selected folder(s) will be deleted."
+            : $"Permanently delete {keysToDelete.Count} selected object(s) from s3://{Account.Alias}/{BucketName}/{CurrentPrefix}?";
 
         var confirmed = await _dialogs.ShowConfirmAsync("Delete Objects", confirmMsg);
         if (!confirmed) return;
@@ -1637,7 +2006,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
     public async Task BookmarkCurrentLocationAsync()
     {
         await _onAddBookmark(Account, BucketName, CurrentPrefix);
-        StatusSummary = $"Bookmarked [{Account.Alias}] {BucketName}/{CurrentPrefix}";
+        StatusSummary = $"Bookmarked s3://{Account.Alias}/{BucketName}/{CurrentPrefix}";
     }
 
     [RelayCommand]
@@ -1726,10 +2095,13 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         }
     }
 
-    private void EnqueueSingleFileUpload(string localFilePath, string relativeName)
+    private void EnqueueSingleFileUpload(string localFilePath, string relativeName, string? targetPrefixOverride = null)
     {
         var info = new FileInfo(localFilePath);
-        var key = S3PathHelper.CombinePrefixAndName(CurrentPrefix, relativeName, isFolder: false);
+        var prefix = targetPrefixOverride is not null
+            ? S3PathHelper.NormalizePrefix(targetPrefixOverride)
+            : CurrentPrefix;
+        var key = S3PathHelper.CombinePrefixAndName(prefix, relativeName, isFolder: false);
         _transferQueue.Enqueue(new TransferJobRequest
         {
             Direction = TransferDirection.Upload,
@@ -1784,7 +2156,9 @@ public sealed partial class ObjectBrowserTabViewModel : Document
                 _allLoadedRows.Add(new ObjectRowViewModel(item));
             }
 
+            ResetGridSelectionInternal();
             SelectedRow = null;
+            SelectedCount = 0;
             HasSelection = false;
             HasFileSelection = false;
             ApplyFilter();
@@ -1809,7 +2183,9 @@ public sealed partial class ObjectBrowserTabViewModel : Document
             _allLoadedRows.Clear();
             DisplayedRows.Clear();
             VirtualizedGridRows.Clear();
+            ResetGridSelectionInternal();
             SelectedRow = null;
+            SelectedCount = 0;
             HasSelection = false;
             HasFileSelection = false;
         }
@@ -1906,6 +2282,22 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
         if (IsGridView)
         {
+            if (_selectedGridRows.Count > 0)
+            {
+                var visibleSet = DisplayedRows.ToHashSet();
+                var removed = _selectedGridRows.Where(r => !visibleSet.Contains(r)).ToList();
+                foreach (var stale in removed)
+                {
+                    stale.IsSelected = false;
+                    _selectedGridRows.Remove(stale);
+                }
+
+                if (removed.Count > 0)
+                {
+                    SyncGridSelectionSummary();
+                }
+            }
+
             RebuildVirtualizedGridRows();
         }
     }
@@ -1951,6 +2343,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
         var selected = GetSelectedRows();
         var current = selected.LastOrDefault();
         SelectedRow = current;
+        SelectedCount = selected.Count;
         HasSelection = selected.Count > 0;
         HasFileSelection = selected.Any(r => !r.IsPrefix);
         OnPropertyChanged(nameof(CanOpenSelectedExternal));
@@ -1975,6 +2368,7 @@ public sealed partial class ObjectBrowserTabViewModel : Document
 
         CancelAndReleaseAllThumbnails();
         ClearGalleryPreview();
+        ResetGridSelectionInternal();
         VirtualizedGridRows.Clear();
         DisplayedRows.Clear();
         _allLoadedRows.Clear();

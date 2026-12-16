@@ -25,6 +25,7 @@ public sealed partial class AccountExplorerToolViewModel : Tool
     public Func<AccountNodeViewModel, Task>? OnAutoHideInaccessibleBucketsRequested { get; set; }
     public Func<AccountNodeViewModel, Task>? OnCreateBucketRequested { get; set; }
     public Func<AccountNodeViewModel?, Task>? OnAddExternalBucketRequested { get; set; }
+    public Func<BucketNodeViewModel, Task>? OnActivateBucketRequested { get; set; }
     public Func<BucketNodeViewModel, bool, Task>? OnOpenBucketRequested { get; set; }
     public Func<BucketNodeViewModel, int, Task>? OnOpenBucketPropertiesRequested { get; set; }
     public Func<BucketNodeViewModel, Task>? OnShareBucketRequested { get; set; }
@@ -102,6 +103,10 @@ public sealed partial class AccountExplorerToolViewModel : Tool
     [RelayCommand]
     private Task AddExternalBucketAsync(AccountNodeViewModel? account) =>
         OnAddExternalBucketRequested?.Invoke(account) ?? Task.CompletedTask;
+
+    [RelayCommand]
+    private Task ActivateBucketAsync(BucketNodeViewModel? bucket) =>
+        bucket is not null ? (OnActivateBucketRequested?.Invoke(bucket) ?? Task.CompletedTask) : Task.CompletedTask;
 
     [RelayCommand]
     private Task OpenBucketLeftAsync(BucketNodeViewModel? bucket) =>

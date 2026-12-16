@@ -402,7 +402,7 @@ public sealed class TransferQueueService : ITransferQueueService
                     break;
                 case TransferDirection.SameAccountCopy:
                 case TransferDirection.SameAccountMove:
-                    await RunSameAccountCopyAsync(managed, ct);
+                    await RunSameAccountCopyAsync(managed, progress, ct);
                     break;
                 case TransferDirection.CrossAccountStreamCopy:
                 case TransferDirection.CrossAccountStreamMove:
@@ -1071,7 +1071,7 @@ public sealed class TransferQueueService : ITransferQueueService
         }
     }
 
-    private async Task RunSameAccountCopyAsync(ManagedJob managed, CancellationToken ct)
+    private async Task RunSameAccountCopyAsync(ManagedJob managed, IProgress<long> progress, CancellationToken ct)
     {
         var req = managed.Snapshot.Request;
         var session = RequireSession(req.SourceAccountId, req.SourceAccountName);
@@ -1080,8 +1080,29 @@ public sealed class TransferQueueService : ITransferQueueService
         var dstBucket = req.DestinationBucket ?? throw new InvalidOperationException("DestinationBucket is required.");
         var dstKey = req.DestinationKey ?? throw new InvalidOperationException("DestinationKey is required.");
 
-        await session.ServerSideCopyAsync(srcBucket, srcKey, dstBucket, dstKey, ct);
-        managed.Snapshot = managed.Snapshot with { IntegrityStatus = "Server-Side Verified" };
+        try
+        {
+            await session.ServerSideCopyAsync(srcBucket, srcKey, dstBucket, dstKey, ct);
+            managed.Snapshot = managed.Snapshot with { IntegrityStatus = "Server-Side Verified" };
+        }
+        catch (Exception ex) when (IsServerSideCopyFallbackEligible(ex))
+        {
+            // Some S3-compatible providers (or cross-region/cross-zone buckets within the same account) reject
+            // server-side CopyObject with HTTP 400 InvalidArgument / 501 NotImplemented / 301 PermanentRedirect.
+            // Fall back seamlessly to Zero-Disk RAM Streaming Copy (GetObject -> Pipelines -> PutObject).
+            _logger.LogWarning(
+                session.Profile.Id,
+                session.Profile.DisplayName,
+                "SameAccountCopyFallback",
+                $"Server-side CopyObject rejected ({ex.Message}); falling back to Zero-Disk RAM Streaming Copy.",
+                bucket: dstBucket,
+                key: dstKey);
+
+            var src = new ObjectAddress(session.Profile.Id, srcBucket, srcKey);
+            var dst = new ObjectAddress(session.Profile.Id, dstBucket, dstKey);
+            await _streamCopier.CopyDirectAsync(session, src, session, dst, progress, ct);
+            managed.Snapshot = managed.Snapshot with { IntegrityStatus = "RAM Stream Fallback" };
+        }
 
         if (req.DeleteSourceOnSuccess || req.Direction == TransferDirection.SameAccountMove)
         {
@@ -1264,6 +1285,36 @@ public sealed class TransferQueueService : ITransferQueueService
         var statusProp = ex.GetType().GetProperty("StatusCode");
         return statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode &&
                statusCode == System.Net.HttpStatusCode.BadRequest;
+    }
+
+    private static bool IsServerSideCopyFallbackEligible(Exception ex)
+    {
+        if (ex is OperationCanceledException)
+        {
+            return false;
+        }
+
+        var type = ex.GetType();
+        var statusProp = type.GetProperty("StatusCode");
+        if (statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode)
+        {
+            if (statusCode is System.Net.HttpStatusCode.BadRequest
+                or System.Net.HttpStatusCode.NotImplemented
+                or System.Net.HttpStatusCode.MovedPermanently
+                or System.Net.HttpStatusCode.RedirectKeepVerb)
+            {
+                return true;
+            }
+        }
+
+        var errorCodeProp = type.GetProperty("ErrorCode");
+        if (errorCodeProp?.GetValue(ex) is string errCode &&
+            errCode is "InvalidArgument" or "NotImplemented" or "InvalidRequest" or "PermanentRedirect" or "IllegalLocationConstraintException")
+        {
+            return true;
+        }
+
+        return ex.InnerException is not null && IsServerSideCopyFallbackEligible(ex.InnerException);
     }
 
     private IS3AccountSession RequireSession(Guid? accountId, string accountName)

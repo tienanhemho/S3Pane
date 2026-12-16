@@ -1086,12 +1086,33 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
                 DestinationKey = destinationKey
             };
 
+            var appliedEncryption = false;
             if (sourceMeta is not null)
             {
                 ApplyPreservedEncryption(req, sourceMeta);
+                appliedEncryption = req.ServerSideEncryptionMethod is not null &&
+                                    req.ServerSideEncryptionMethod != ServerSideEncryptionMethod.None;
             }
 
-            var res = await _client.CopyObjectAsync(req, ct);
+            CopyObjectResponse res;
+            try
+            {
+                res = await _client.CopyObjectAsync(req, ct);
+            }
+            catch (AmazonS3Exception ex) when (appliedEncryption && ex.StatusCode == HttpStatusCode.BadRequest)
+            {
+                // Some S3-compatible providers (Ceph RGW, vStorage, R2, MinIO) reject explicit x-amz-server-side-encryption
+                // headers on CopyObject with 400 InvalidArgument even when HeadObject reported SSE; retry bare CopyObject.
+                var bareReq = new CopyObjectRequest
+                {
+                    SourceBucket = sourceBucket,
+                    SourceKey = sourceKey,
+                    DestinationBucket = destinationBucket,
+                    DestinationKey = destinationKey
+                };
+                res = await _client.CopyObjectAsync(bareReq, ct);
+            }
+
             _logger.LogSuccess(
                 Profile.Id,
                 Profile.DisplayName,
@@ -1104,7 +1125,15 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
         }
         catch (Exception ex)
         {
-            _logger.LogError(Profile.Id, Profile.DisplayName, "CopyObject", ex.Message, bucket: destinationBucket, key: destinationKey, durationMs: sw.ElapsedMilliseconds);
+            _logger.LogError(
+                Profile.Id,
+                Profile.DisplayName,
+                "CopyObject",
+                ex.Message,
+                bucket: destinationBucket,
+                key: destinationKey,
+                statusCode: (ex as AmazonS3Exception)?.StatusCode is HttpStatusCode errCode ? (int)errCode : null,
+                durationMs: sw.ElapsedMilliseconds);
             throw;
         }
     }

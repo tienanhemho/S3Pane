@@ -129,11 +129,11 @@
 
     <!-- Footer Controls -->
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,12,0,0">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <ProgressBar IsIndeterminate="True" Width="70" Height="4" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </StackPanel>
-      <CheckBox Grid.Column="1" Content="Show Identical/Skipped" IsChecked="{Binding ShowSkipped}" Margin="12,0" VerticalAlignment="Center" />
+      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,12,0">
+        <ProgressBar Grid.Column="0" IsIndeterminate="True" Width="70" Height="4" Margin="0,0,10,0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </Grid>
+      <CheckBox Grid.Column="1" Content="Show Identical/Skipped" IsChecked="{Binding ShowSkipped}" Margin="0,0,12,0" VerticalAlignment="Center" />
       <Button Grid.Column="2" Classes="toolbar-btn" Content="Close" Margin="0,0,8,0" IsCancel="True" Command="{Binding CloseCommand}" />
       <Button Grid.Column="3" Classes="toolbar-btn-accent" Content="▶ Execute Selected Sync" IsEnabled="{Binding CanExecute}" Command="{Binding ExecuteSyncCommand}" />
     </Grid>

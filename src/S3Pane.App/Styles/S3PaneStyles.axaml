@@ -96,10 +96,16 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
+  <!-- Prevent Avalonia Fluent default ProgressBar MinWidth=200 from overflowing narrow grid columns/toolbars -->
+  <Style Selector="ProgressBar">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+
   <!-- Compact high-density list style for Headers, Event Log, Transfer Queue, and Versions -->
   <Style Selector="ListBox.compact-list">
     <Setter Property="Background" Value="{DynamicResource S3WindowBackgroundBrush}" />
     <Setter Property="Padding" Value="2" />
+    <Setter Property="ClipToBounds" Value="True" />
   </Style>
 
   <Style Selector="ListBox.compact-list ListBoxItem">
@@ -121,5 +127,19 @@
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
     <Setter Property="Padding" Value="8,3" />
+  </Style>
+
+  <!-- Interactive clickable bucket rows in Account Explorer -->
+  <Style Selector="Border.bucket-row">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Border.bucket-row > Border.bucket-hover-surface">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+
+  <Style Selector="Border.bucket-row:pointerover > Border.bucket-hover-surface">
+    <Setter Property="Background" Value="#1C5B8DEF" />
   </Style>
 </Styles>

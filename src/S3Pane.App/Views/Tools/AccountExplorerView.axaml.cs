@@ -22,32 +22,75 @@ public partial class AccountExplorerView : UserControl
         }
     }
 
-    private void OnBucketPointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnAccountHeaderDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (sender is Control { DataContext: BucketNodeViewModel bucket } &&
-            DataContext is AccountExplorerToolViewModel vm)
-        {
-            vm.SelectedAccount = bucket.Account;
-            vm.SelectedBucket = bucket;
-        }
-    }
-
-    private void OnBucketDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        // Ignore double-taps originating from inline action buttons inside the bucket row
-        if (e.Source is Visual visual &&
-            (visual is Button || visual.FindAncestorOfType<Button>() is not null))
+        if (IsFromButton(e.Source))
         {
             return;
         }
 
-        if (sender is Control { DataContext: BucketNodeViewModel bucket } &&
-            DataContext is AccountExplorerToolViewModel vm)
+        if (sender is Control { DataContext: AccountNodeViewModel account } &&
+            DataContext is AccountExplorerToolViewModel vm &&
+            !account.IsConnected &&
+            !account.IsBusy)
         {
-            vm.SelectedAccount = bucket.Account;
-            vm.SelectedBucket = bucket;
-            vm.OpenBucketLeftCommand.Execute(bucket);
+            vm.SelectedAccount = account;
+            vm.ConnectAccountCommand.Execute(account);
             e.Handled = true;
         }
     }
+
+    private void OnBucketPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: BucketNodeViewModel bucket } ||
+            DataContext is not AccountExplorerToolViewModel vm)
+        {
+            return;
+        }
+
+        vm.SelectedAccount = bucket.Account;
+        vm.SelectedBucket = bucket;
+
+        // Ignore clicks originating from inline action buttons (L / R / Unhide) inside the bucket row
+        if (IsFromButton(e.Source))
+        {
+            return;
+        }
+
+        var properties = e.GetCurrentPoint(this).Properties;
+
+        // Right-click selects the bucket and lets ContextMenu open without switching tabs
+        if (properties.IsRightButtonPressed)
+        {
+            return;
+        }
+
+        // Middle-click opens/focuses directly in the Right Split Pane (side-by-side)
+        if (properties.IsMiddleButtonPressed)
+        {
+            vm.OpenBucketRightCommand.Execute(bucket);
+            e.Handled = true;
+            return;
+        }
+
+        // Single left-click immediately focuses an existing tab or opens the bucket in the active pane;
+        // Ctrl+Click opens/focuses in the Right Split Pane. Ignore ClickCount > 1 to avoid double-triggering.
+        if (properties.IsLeftButtonPressed && e.ClickCount == 1)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                vm.OpenBucketRightCommand.Execute(bucket);
+            }
+            else
+            {
+                vm.ActivateBucketCommand.Execute(bucket);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private static bool IsFromButton(object? source) =>
+        source is Visual visual &&
+        (visual is Button || visual.FindAncestorOfType<Button>() is not null);
 }

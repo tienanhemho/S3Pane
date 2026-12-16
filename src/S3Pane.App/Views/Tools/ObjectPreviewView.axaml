@@ -27,7 +27,8 @@
                 Command="{Binding CopyPreviewTextCommand}" />
         <Button Grid.Column="3"
                 Classes="mini-btn"
-                Content="Toggle Hex View"
+                Content="{Binding HexToggleButtonLabel}"
+                ToolTip.Tip="Toggle read-only Hex dump of the first 8 KB (useful for inspecting magic bytes &amp; headers)"
                 Command="{Binding ToggleHexModeCommand}" />
       </Grid>
     </Border>
@@ -47,6 +48,45 @@
                Stretch="Uniform"
                MaxHeight="600"
                Margin="12" />
+      </ScrollViewer>
+
+      <!-- Clean Binary Object Summary Card (On-Demand Hex Dump) -->
+      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    IsVisible="{Binding ShowBinarySummary}">
+        <Border Margin="14"
+                Padding="14"
+                MaxWidth="720"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                CornerRadius="6"
+                BorderThickness="1"
+                Background="{DynamicResource S3CardBackgroundBrush}"
+                BorderBrush="{DynamicResource S3BorderSubtleBrush}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding BinarySummaryTitle}"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding BinarySummaryDetails}"
+                                 FontSize="12"
+                                 Opacity="0.88"
+                                 FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                 TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+              <TextBlock Text="Magic Bytes:" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
+              <SelectableTextBlock Text="{Binding BinaryFirstBytesPreview}"
+                                   FontSize="11"
+                                   FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                                   Foreground="{DynamicResource S3InfoBrush}"
+                                   VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+              <Button Classes="mini-btn"
+                      Content="🔍 Inspect Hex Dump (First 8 KB)"
+                      Command="{Binding ToggleHexModeCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </ScrollViewer>
     </Grid>
   </DockPanel>

@@ -225,12 +225,48 @@ public sealed class MainDockFactory : Factory
 
     public ObjectBrowserTabViewModel? FindOpenTab(Guid accountId, string bucketName, bool useRightPane)
     {
+        if (useRightPane && !IsSplitPaneEnabled)
+        {
+            return null;
+        }
+
         var targetDock = useRightPane ? RightDocumentDock : LeftDocumentDock;
         return targetDock.VisibleDockables?
             .OfType<ObjectBrowserTabViewModel>()
             .FirstOrDefault(t =>
                 t.Account.Id == accountId &&
                 t.BucketName.Equals(bucketName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public bool IsRightPaneFocused()
+    {
+        if (!IsSplitPaneEnabled)
+        {
+            return false;
+        }
+
+        var active = GetActiveTab();
+        return active is not null && RightDocumentDock.VisibleDockables?.Contains(active) == true;
+    }
+
+    public (ObjectBrowserTabViewModel Tab, bool IsRightPane)? FindOpenTabAnyPane(
+        Guid accountId,
+        string bucketName,
+        bool preferRightPane)
+    {
+        var primary = FindOpenTab(accountId, bucketName, preferRightPane);
+        if (primary is not null)
+        {
+            return (primary, preferRightPane);
+        }
+
+        var secondary = FindOpenTab(accountId, bucketName, !preferRightPane);
+        if (secondary is not null)
+        {
+            return (secondary, !preferRightPane);
+        }
+
+        return null;
     }
 
     public void FocusExistingTab(ObjectBrowserTabViewModel tab, bool useRightPane)

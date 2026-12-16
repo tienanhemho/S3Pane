@@ -32,6 +32,7 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
     private S3ObjectItem? _currentItem;
     private bool _currentRequesterPays;
     private string? _loadedExpires;
+    private readonly List<HeaderKeyValueRow> _selectedEntries = [];
 
     [ObservableProperty] private string _summaryBanner = "Select an object to inspect, copy, or edit HTTP Headers & Properties.";
     [ObservableProperty] private bool _isLoading;
@@ -49,8 +50,10 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
     public ObservableCollection<HeaderKeyValueRow> Entries { get; } = [];
     public ObservableCollection<EditableMetadataPair> EditableUserMetadata { get; } = [];
 
+    public int SelectedCount => _selectedEntries.Count;
+    public string CopySelectedButtonLabel => SelectedCount > 1 ? $"Copy ({SelectedCount})" : "Copy Value";
     public bool CanCopyAll => Entries.Count > 0;
-    public bool CanCopySelected => SelectedEntry is not null;
+    public bool CanCopySelected => _selectedEntries.Count > 0 || SelectedEntry is not null;
     public bool CanEditObject => HasObject && !IsLoading;
 
     public Action<AccountProfile, S3ObjectItem>? OnRequestWebUrls { get; set; }
@@ -69,6 +72,25 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
     partial void OnHasObjectChanged(bool value) => NotifyCommandStates();
     partial void OnIsLoadingChanged(bool value) => NotifyCommandStates();
     partial void OnSelectedEntryChanged(HeaderKeyValueRow? value) => NotifyCommandStates();
+
+    public void UpdateSelectedEntries(IEnumerable<HeaderKeyValueRow> selected)
+    {
+        var set = selected.ToHashSet();
+        _selectedEntries.Clear();
+        foreach (var row in Entries)
+        {
+            if (set.Contains(row))
+            {
+                _selectedEntries.Add(row);
+            }
+        }
+
+        SelectedEntry = _selectedEntries.LastOrDefault();
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(CopySelectedButtonLabel));
+        OnPropertyChanged(nameof(CanCopySelected));
+        NotifyCommandStates();
+    }
 
     private void NotifyCommandStates()
     {
@@ -93,8 +115,12 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
             _currentItem = item;
             _currentRequesterPays = requesterPays;
             Entries.Clear();
+            _selectedEntries.Clear();
             EditableUserMetadata.Clear();
             SelectedEntry = null;
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(CopySelectedButtonLabel));
+            OnPropertyChanged(nameof(CanCopySelected));
             IsEditMode = false;
             HasObject = false;
             SummaryBanner = "Select a file object to inspect, copy, or edit HTTP Headers & Properties.";
@@ -112,8 +138,12 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
         _loadCts?.Dispose();
         _loadCts = null;
         Entries.Clear();
+        _selectedEntries.Clear();
         EditableUserMetadata.Clear();
         SelectedEntry = null;
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(CopySelectedButtonLabel));
+        OnPropertyChanged(nameof(CanCopySelected));
         IsEditMode = false;
 
         _currentAccount = account;
@@ -245,21 +275,45 @@ public sealed partial class ObjectHeadersToolViewModel : Tool
     [RelayCommand(CanExecute = nameof(CanCopySelected))]
     private async Task CopySelectedValueAsync()
     {
-        if (SelectedEntry is not null)
+        var rows = GetEffectiveSelectedEntries();
+        if (rows.Count == 0)
         {
-            await _dialogs.CopyTextToClipboardAsync(SelectedEntry.Value);
-            SummaryBanner = $"Copied '{SelectedEntry.Name}' value to clipboard.";
+            return;
         }
+
+        var text = rows.Count == 1
+            ? rows[0].Value
+            : string.Join(Environment.NewLine, rows.Select(r => r.FormattedPair));
+        await _dialogs.CopyTextToClipboardAsync(text);
+        SummaryBanner = rows.Count == 1
+            ? $"Copied '{rows[0].Name}' value to clipboard."
+            : $"Copied {rows.Count} selected header/property line(s) to clipboard.";
     }
 
     [RelayCommand(CanExecute = nameof(CanCopySelected))]
     private async Task CopySelectedPairAsync()
     {
-        if (SelectedEntry is not null)
+        var rows = GetEffectiveSelectedEntries();
+        if (rows.Count == 0)
         {
-            await _dialogs.CopyTextToClipboardAsync(SelectedEntry.FormattedPair);
-            SummaryBanner = $"Copied '{SelectedEntry.Name}: ...' to clipboard.";
+            return;
         }
+
+        var text = string.Join(Environment.NewLine, rows.Select(r => r.FormattedPair));
+        await _dialogs.CopyTextToClipboardAsync(text);
+        SummaryBanner = rows.Count == 1
+            ? $"Copied '{rows[0].Name}: ...' to clipboard."
+            : $"Copied {rows.Count} selected header/property pair(s) to clipboard.";
+    }
+
+    private IReadOnlyList<HeaderKeyValueRow> GetEffectiveSelectedEntries()
+    {
+        if (_selectedEntries.Count > 0)
+        {
+            return _selectedEntries;
+        }
+
+        return SelectedEntry is not null ? [SelectedEntry] : [];
     }
 
     [RelayCommand]

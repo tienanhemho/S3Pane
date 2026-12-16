@@ -104,6 +104,125 @@ public sealed class PackageFUiLifecycleAndDialogsTests
         var appCs = File.ReadAllText(Path.Combine(appDir, "App.axaml.cs"));
         Assert.Contains("ValidateOnBuild = true", appCs, StringComparison.Ordinal);
         Assert.Contains("mainWindow.Opened +=", appCs, StringComparison.Ordinal);
+
+        // 8. Account Explorer displays open-tab indicators on both Accounts & Buckets and opens/switches on single-click
+        var treeNodesCs = File.ReadAllText(Path.Combine(appDir, "ViewModels", "AccountTreeNodes.cs"));
+        Assert.Contains("OpenTabsBadgeText", treeNodesCs, StringComparison.Ordinal);
+        Assert.Contains("HasOpenTab", treeNodesCs, StringComparison.Ordinal);
+        Assert.Contains("ActivePaneBadgeBackground", treeNodesCs, StringComparison.Ordinal);
+
+        var explorerAxaml = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "AccountExplorerView.axaml"));
+        Assert.Contains("OpenTabsBadgeText", explorerAxaml, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"bucket-row\"", explorerAxaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnBucketDoubleTapped", explorerAxaml, StringComparison.Ordinal);
+
+        var explorerCs = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "AccountExplorerView.axaml.cs"));
+        Assert.Contains("ActivateBucketCommand.Execute(bucket)", explorerCs, StringComparison.Ordinal);
+        Assert.Contains("e.ClickCount == 1", explorerCs, StringComparison.Ordinal);
+        Assert.Contains("IsMiddleButtonPressed", explorerCs, StringComparison.Ordinal);
+
+        var mainVmCs = File.ReadAllText(Path.Combine(appDir, "ViewModels", "MainWindowViewModel.cs"));
+        Assert.Contains("INotifyCollectionChanged", mainVmCs, StringComparison.Ordinal);
+        Assert.Contains("FindOpenTabAnyPane", mainVmCs, StringComparison.Ordinal);
+
+        // 9. ObjectBrowserTabView uses responsive 2-row toolbar (More + View dropdowns) & Name column MinWidth
+        Assert.Contains("IsCompactToolbar", browserAxaml, StringComparison.Ordinal);
+        Assert.Contains("<MenuFlyout Placement=\"BottomEdgeAlignedLeft\">", browserAxaml, StringComparison.Ordinal);
+        Assert.Contains("<MenuFlyout Placement=\"BottomEdgeAlignedRight\">", browserAxaml, StringComparison.Ordinal);
+        var browserVmCs = File.ReadAllText(Path.Combine(appDir, "ViewModels", "ObjectBrowserTabViewModel.cs"));
+        Assert.Contains("UpdateToolbarViewportWidth", browserVmCs, StringComparison.Ordinal);
+        Assert.Contains("MinWidth = new GridLength(180, GridUnitType.Pixel)", browserVmCs, StringComparison.Ordinal);
+
+        // 10. MainWindow exposes one-click CLI Terminal launcher (toolbar + Tools menu + Ctrl+Alt+T)
+        Assert.Contains("OpenCliTerminalCommand", mainAxaml, StringComparison.Ordinal);
+        Assert.Contains("Gesture=\"Ctrl+Alt+T\"", mainAxaml, StringComparison.Ordinal);
+
+        // 11. ObjectBrowserTabView supports cross-pane & subfolder S3 Drag & Drop (Copy / Shift+Move) with non-hit-testable drop overlay
+        var browserCs = File.ReadAllText(Path.Combine(appDir, "Views", "Documents", "ObjectBrowserTabView.axaml.cs"));
+        Assert.Contains("DragDrop.DoDragDropAsync", browserCs, StringComparison.Ordinal);
+        Assert.Contains("DataFormat.CreateStringApplicationFormat", browserCs, StringComparison.Ordinal);
+        Assert.Contains("TransferRowsToTargetAsync", browserCs, StringComparison.Ordinal);
+        Assert.Contains("IsDragDropTargetActive", browserAxaml, StringComparison.Ordinal);
+        Assert.Contains("IsHitTestVisible=\"False\"", browserAxaml, StringComparison.Ordinal);
+
+        // 12. Thumbnails Grid supports full multi-selection (Ctrl+Click, Shift+Click, Ctrl+A, Esc, card checkmark pill)
+        Assert.Contains("card-select-check", browserAxaml, StringComparison.Ordinal);
+        Assert.Contains("OnGridCardCheckPointerPressed", browserCs, StringComparison.Ordinal);
+        Assert.Contains("SelectAllDisplayed", browserVmCs, StringComparison.Ordinal);
+        Assert.Contains("SelectGridCard", browserVmCs, StringComparison.Ordinal);
+
+        // 13. Event Log & Headers inspectors support multi-row selection (SelectionMode="Multiple" + Ctrl+C / Ctrl+A)
+        var eventLogAxaml = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "EventLogView.axaml"));
+        Assert.Contains("SelectionMode=\"Multiple\"", eventLogAxaml, StringComparison.Ordinal);
+        var headersAxaml = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "ObjectHeadersView.axaml"));
+        Assert.Contains("SelectionMode=\"Multiple\"", headersAxaml, StringComparison.Ordinal);
+
+        // 14. ObjectPreviewView uses Binary Summary Card by default with on-demand 8 KB Hex Dump
+        var previewAxaml = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "ObjectPreviewView.axaml"));
+        Assert.Contains("ShowBinarySummary", previewAxaml, StringComparison.Ordinal);
+        Assert.Contains("Inspect Hex Dump (First 8 KB)", previewAxaml, StringComparison.Ordinal);
+
+        // 15. Global styles override Avalonia Fluent ProgressBar MinWidth=200 so progress bars never spill across columns
+        var stylesAxaml = File.ReadAllText(Path.Combine(appDir, "Styles", "S3PaneStyles.axaml"));
+        Assert.Contains("Selector=\"ProgressBar\"", stylesAxaml, StringComparison.Ordinal);
+        Assert.Contains("Property=\"MinWidth\" Value=\"0\"", stylesAxaml, StringComparison.Ordinal);
+
+        // 16. PermissionsView avoids clipping FULL_CONTROL, exposes status tooltip, binds row ComboBox/Command directly without $parent[UserControl], and syncs Canned ACL / dirty state
+        var permAxaml = File.ReadAllText(Path.Combine(appDir, "Views", "Tools", "PermissionsView.axaml"));
+        Assert.Contains("ToolTip.Tip=\"{Binding StatusBanner}\"", permAxaml, StringComparison.Ordinal);
+        Assert.Contains("ColumnDefinitions=\"110,170,*,168,Auto\"", permAxaml, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding AvailablePermissions}\"", permAxaml, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding RemoveCommand}\"", permAxaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("$parent[UserControl]", permAxaml, StringComparison.Ordinal);
+        var permVmCs = File.ReadAllText(Path.Combine(appDir, "ViewModels", "PermissionsToolViewModel.cs"));
+        Assert.Contains("DetectEquivalentCannedAcl", permVmCs, StringComparison.Ordinal);
+        Assert.Contains("MarkGrantsDirtyAndSyncPreset", permVmCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void S3PathHelper_DetectEquivalentCannedAcl_MatchesStandardPresets_AndRejectsCustomGrants()
+    {
+        const string OwnerId = "b100444e-1877-4726-b4dc-18e1e00d8f12";
+        const string AllUsers = "http://acs.amazonaws.com/groups/global/AllUsers";
+        const string AuthUsers = "http://acs.amazonaws.com/groups/global/AuthenticatedUsers";
+
+        var ownerGrant = new AclGrantItem("CanonicalUser", OwnerId, OwnerId, "FULL_CONTROL");
+        var publicReadGrant = new AclGrantItem("Group", "Everyone (Public)", AllUsers, "READ");
+        var publicWriteGrant = new AclGrantItem("Group", "Everyone (Public)", AllUsers, "WRITE");
+        var authReadGrant = new AclGrantItem("Group", "Authenticated AWS Users", AuthUsers, "READ");
+        var thirdPartyGrant = new AclGrantItem("CanonicalUser", "Other", "99999999-aaaa-bbbb-cccc-dddddddddddd", "READ");
+
+        Assert.Equal("private", S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [ownerGrant])));
+        Assert.Equal("public-read", S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [publicReadGrant, ownerGrant])));
+        Assert.Equal("public-read-write", S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [ownerGrant, publicReadGrant, publicWriteGrant])));
+        Assert.Equal("authenticated-read", S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [ownerGrant, authReadGrant])));
+
+        // Non-canned / custom / lockout cases must return null
+        Assert.Null(S3PathHelper.DetectEquivalentCannedAcl(null));
+        Assert.Null(S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [])));
+        Assert.Null(S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [ownerGrant, thirdPartyGrant])));
+        Assert.Null(S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [ownerGrant, publicWriteGrant])));
+        Assert.Null(S3PathHelper.DetectEquivalentCannedAcl(new ObjectAclInfo(OwnerId, OwnerId, [publicReadGrant])));
+    }
+
+    [Fact]
+    public void S3PathHelper_DetectMagicSignature_AndKnownBinaryExtension_IdentifyCommonFormats()
+    {
+        Assert.Contains("PNG", S3PathHelper.DetectMagicSignature([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), StringComparison.Ordinal);
+        Assert.Contains("PDF", S3PathHelper.DetectMagicSignature("%PDF-1.7"u8), StringComparison.Ordinal);
+        Assert.Contains("ZIP", S3PathHelper.DetectMagicSignature([0x50, 0x4B, 0x03, 0x04]), StringComparison.Ordinal);
+        Assert.Contains("GZip", S3PathHelper.DetectMagicSignature([0x1F, 0x8B, 0x08, 0x00]), StringComparison.Ordinal);
+        Assert.Contains("Parquet", S3PathHelper.DetectMagicSignature("PAR1\x00\x00"u8), StringComparison.Ordinal);
+        Assert.Contains("SQLite", S3PathHelper.DetectMagicSignature("SQLite format 3\0"u8), StringComparison.Ordinal);
+        Assert.Contains("Windows PE", S3PathHelper.DetectMagicSignature([0x4D, 0x5A, 0x90, 0x00]), StringComparison.Ordinal);
+        Assert.Contains("Linux ELF", S3PathHelper.DetectMagicSignature([0x7F, (byte)'E', (byte)'L', (byte)'F']), StringComparison.Ordinal);
+        Assert.Contains("All-Zero", S3PathHelper.DetectMagicSignature(new byte[32]), StringComparison.Ordinal);
+        Assert.Contains("Empty", S3PathHelper.DetectMagicSignature([]), StringComparison.Ordinal);
+
+        Assert.True(S3PathHelper.IsKnownBinaryExtension("videos/movie.mp4"));
+        Assert.True(S3PathHelper.IsKnownBinaryExtension("data/events.parquet"));
+        Assert.False(S3PathHelper.IsKnownBinaryExtension("config/app.json"));
+        Assert.False(S3PathHelper.IsKnownBinaryExtension("no-extension-file"));
     }
 
     private static int CountOccurrences(string text, string pattern)

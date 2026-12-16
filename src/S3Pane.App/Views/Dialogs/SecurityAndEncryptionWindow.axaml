@@ -10,7 +10,7 @@
 
   <DockPanel Margin="16">
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
-      <TextBlock Grid.Column="0" Text="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="0" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" Margin="0,0,12,0" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       <Button Grid.Column="1" Classes="toolbar-btn" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
     </Grid>
 

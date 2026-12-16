@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,10 +24,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly ThumbnailPipelineService _thumbnails;
     private readonly SecureObjectOpenerService _opener;
     private readonly SharedObjectCache _sharedCache;
+    private readonly ICliTerminalLauncher _cliTerminalLauncher;
     private ViewerAndSecuritySettings _viewerSecuritySettings = new();
     private CancellationTokenSource? _selectionDebounceCts;
     private (AccountProfile Account, S3ObjectItem? Item, bool RequesterPays)? _selectedInspectorTarget;
     private ObjectBrowserTabViewModel? _lastInspectorSyncedTab;
+    private readonly HashSet<string> _openingBucketKeys = new(StringComparer.OrdinalIgnoreCase);
+    private INotifyCollectionChanged? _leftDockablesNotifier;
+    private INotifyCollectionChanged? _rightDockablesNotifier;
 
     public MainDockFactory DockFactory { get; }
 
@@ -50,6 +55,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ThumbnailPipelineService thumbnails,
         SecureObjectOpenerService opener,
         SharedObjectCache sharedCache,
+        ICliTerminalLauncher cliTerminalLauncher,
         MainDockFactory dockFactory)
     {
         _repository = repository;
@@ -63,6 +69,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _thumbnails = thumbnails;
         _opener = opener;
         _sharedCache = sharedCache;
+        _cliTerminalLauncher = cliTerminalLauncher;
         DockFactory = dockFactory;
 
         _layout = DockFactory.CreateLayout();
@@ -75,8 +82,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void WireDockAndTransferCallbacks()
     {
+        AttachVisibleDockablesNotifier(DockFactory.LeftDocumentDock, ref _leftDockablesNotifier);
+        AttachVisibleDockablesNotifier(DockFactory.RightDocumentDock, ref _rightDockablesNotifier);
+
         DockFactory.LeftDocumentDock.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(DockFactory.LeftDocumentDock.VisibleDockables))
+            {
+                AttachVisibleDockablesNotifier(DockFactory.LeftDocumentDock, ref _leftDockablesNotifier);
+            }
+
             if (e.PropertyName is nameof(DockFactory.LeftDocumentDock.ActiveDockable) or nameof(DockFactory.LeftDocumentDock.VisibleDockables))
             {
                 if (DockFactory.LeftDocumentDock.ActiveDockable is ObjectBrowserTabViewModel tab)
@@ -90,6 +105,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         DockFactory.RightDocumentDock.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(DockFactory.RightDocumentDock.VisibleDockables))
+            {
+                AttachVisibleDockablesNotifier(DockFactory.RightDocumentDock, ref _rightDockablesNotifier);
+            }
+
             if (e.PropertyName is nameof(DockFactory.RightDocumentDock.ActiveDockable) or nameof(DockFactory.RightDocumentDock.VisibleDockables))
             {
                 if (DockFactory.RightDocumentDock.ActiveDockable is ObjectBrowserTabViewModel tab)
@@ -220,14 +240,41 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private void AttachVisibleDockablesNotifier(
+        Dock.Model.Mvvm.Controls.DocumentDock dock,
+        ref INotifyCollectionChanged? currentNotifier)
+    {
+        if (currentNotifier is not null)
+        {
+            currentNotifier.CollectionChanged -= OnDocumentDockCollectionChanged;
+            currentNotifier = null;
+        }
+
+        if (dock.VisibleDockables is INotifyCollectionChanged notifier)
+        {
+            notifier.CollectionChanged += OnDocumentDockCollectionChanged;
+            currentNotifier = notifier;
+        }
+    }
+
+    private void OnDocumentDockCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        SyncBucketFocusIndicators();
+    }
+
     private void SyncBucketFocusIndicators()
     {
-        var leftActive = DockFactory.LeftDocumentDock.ActiveDockable as ObjectBrowserTabViewModel;
-        var rightActive = DockFactory.IsSplitPaneEnabled
-            ? DockFactory.RightDocumentDock.ActiveDockable as ObjectBrowserTabViewModel
-            : null;
+        var leftTabs = DockFactory.LeftDocumentDock.VisibleDockables?
+            .OfType<ObjectBrowserTabViewModel>()
+            .ToList() ?? [];
+        var rightTabs = DockFactory.IsSplitPaneEnabled
+            ? (DockFactory.RightDocumentDock.VisibleDockables?
+                .OfType<ObjectBrowserTabViewModel>()
+                .ToList() ?? [])
+            : [];
 
-        // Single source of truth: Account Explorer highlight ALWAYS matches DockFactory.GetActiveTab()!
+        // Single source of truth: Account Explorer highlight ALWAYS matches DockFactory.GetActiveTab()
+        // while ALL open tabs (active + background) across both panes stay marked on both Accounts and Buckets.
         var focusedTab = DockFactory.GetActiveTab();
         HasActiveTab = focusedTab is not null;
 
@@ -246,22 +293,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         foreach (var accountNode in DockFactory.AccountExplorer.Accounts)
         {
+            var accountId = accountNode.Profile.Id;
+            var accountOpenTabs = leftTabs.Count(t => t.Account.Id == accountId) +
+                                  rightTabs.Count(t => t.Account.Id == accountId);
+            accountNode.OpenTabCount = accountOpenTabs;
+            accountNode.HasActiveFocusTab = focusedTab is not null && focusedTab.Account.Id == accountId;
+
             foreach (var bucketNode in accountNode.AllBuckets)
             {
-                var matchLeft = leftActive is not null &&
-                                leftActive.Account.Id == accountNode.Profile.Id &&
-                                leftActive.BucketName.Equals(bucketNode.Bucket.Name, StringComparison.OrdinalIgnoreCase);
+                var leftCount = leftTabs.Count(t =>
+                    t.Account.Id == accountId &&
+                    t.BucketName.Equals(bucketNode.Bucket.Name, StringComparison.OrdinalIgnoreCase));
 
-                var matchRight = rightActive is not null &&
-                                 rightActive.Account.Id == accountNode.Profile.Id &&
-                                 rightActive.BucketName.Equals(bucketNode.Bucket.Name, StringComparison.OrdinalIgnoreCase);
+                var rightCount = rightTabs.Count(t =>
+                    t.Account.Id == accountId &&
+                    t.BucketName.Equals(bucketNode.Bucket.Name, StringComparison.OrdinalIgnoreCase));
 
                 var matchFocus = focusedTab is not null &&
-                                 focusedTab.Account.Id == accountNode.Profile.Id &&
+                                 focusedTab.Account.Id == accountId &&
                                  focusedTab.BucketName.Equals(bucketNode.Bucket.Name, StringComparison.OrdinalIgnoreCase);
 
-                bucketNode.IsOpenInLeftPane = matchLeft;
-                bucketNode.IsOpenInRightPane = matchRight;
+                bucketNode.IsOpenInLeftPane = leftCount > 0;
+                bucketNode.IsOpenInRightPane = rightCount > 0;
+                bucketNode.OpenTabCount = leftCount + rightCount;
                 bucketNode.IsActiveFocus = matchFocus;
             }
         }
@@ -373,6 +427,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         explorer.OnAutoHideInaccessibleBucketsRequested = AutoHideInaccessibleBucketsAsync;
         explorer.OnCreateBucketRequested = CreateBucketForAccountAsync;
         explorer.OnAddExternalBucketRequested = AddExternalBucketAsync;
+        explorer.OnActivateBucketRequested = ActivateOrOpenBucketAsync;
         explorer.OnOpenBucketRequested = OpenBucketAsync;
         explorer.OnOpenBucketPropertiesRequested = OpenBucketPropertiesForNodeAsync;
         explorer.OnShareBucketRequested = ShareBucketForNodeAsync;
@@ -531,6 +586,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var activeTab = DockFactory.GetActiveTab();
         await _dialogs.ShowMultipartManagerAsync(activeTab?.Account, activeTab?.BucketName);
+    }
+
+    [RelayCommand]
+    public async Task OpenCliTerminalAsync()
+    {
+        var activeTab = DockFactory.GetActiveTab();
+        var activeS3Uri = activeTab is not null ? activeTab.UriBarText : null;
+        var result = _cliTerminalLauncher.LaunchCliTerminal(activeS3Uri);
+        if (result.Succeeded)
+        {
+            StatusMessage = result.Message ?? "Opened S3Pane CLI Terminal — 's3pane-cli' is ready to use.";
+        }
+        else
+        {
+            StatusMessage = result.Message ?? "Could not open CLI terminal.";
+            await _dialogs.ShowMessageAsync("CLI Terminal Unavailable", StatusMessage);
+        }
     }
 
     [RelayCommand]
@@ -1063,23 +1135,51 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private async Task OpenBucketAsync(BucketNodeViewModel bucketNode, bool useRightPane)
+    private async Task ActivateOrOpenBucketAsync(BucketNodeViewModel bucketNode)
     {
-        if (!bucketNode.Account.IsConnected)
+        var preferRight = DockFactory.IsRightPaneFocused();
+        var existing = DockFactory.FindOpenTabAnyPane(bucketNode.Account.Profile.Id, bucketNode.Bucket.Name, preferRight);
+        if (existing is { } match)
         {
-            await ConnectAccountCoreAsync(bucketNode.Account);
-            if (!bucketNode.Account.IsConnected)
-            {
-                return;
-            }
+            DockFactory.FocusExistingTab(match.Tab, match.IsRightPane);
+            IsSplitPaneActive = DockFactory.IsSplitPaneEnabled;
+            SyncBucketFocusIndicators();
+            return;
         }
 
-        await OpenLocationInPaneAsync(
-            bucketNode.Account.Profile,
-            bucketNode.Bucket.Name,
-            bucketNode.Bucket.ExternalPrefix,
-            bucketNode.Bucket.IsRequesterPays,
-            useRightPane);
+        await OpenBucketAsync(bucketNode, useRightPane: preferRight);
+    }
+
+    private async Task OpenBucketAsync(BucketNodeViewModel bucketNode, bool useRightPane)
+    {
+        var guardKey = $"{bucketNode.Account.Profile.Id:N}:{bucketNode.Bucket.Name}:{useRightPane}";
+        if (!_openingBucketKeys.Add(guardKey))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!bucketNode.Account.IsConnected)
+            {
+                await ConnectAccountCoreAsync(bucketNode.Account);
+                if (!bucketNode.Account.IsConnected)
+                {
+                    return;
+                }
+            }
+
+            await OpenLocationInPaneAsync(
+                bucketNode.Account.Profile,
+                bucketNode.Bucket.Name,
+                bucketNode.Bucket.ExternalPrefix,
+                bucketNode.Bucket.IsRequesterPays,
+                useRightPane);
+        }
+        finally
+        {
+            _openingBucketKeys.Remove(guardKey);
+        }
     }
 
     private async Task OpenBookmarkAsync(BookmarkItem bookmark)
