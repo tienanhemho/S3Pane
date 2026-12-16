@@ -124,11 +124,14 @@ dotnet test S3Pane.sln -c Release --no-build
 dotnet run --project src/S3Pane.App
 ```
 
-### Publish Self-Contained Portable Builds
+### Publish Installers & Self-Contained Portable Builds
 No .NET runtime installation required on the target machine:
 
 ```powershell
-# Windows (win-x64 portable folder + .zip archive)
+# Windows (win-x64 portable .zip + Inno Setup installer S3Pane-Setup-win-x64.exe)
+.\scripts\publish-windows.ps1 -Installer
+
+# Windows portable .zip only (no Inno Setup required)
 .\scripts\publish-windows.ps1
 ```
 
@@ -151,7 +154,8 @@ S3Pane/
 │   └── S3Pane.Cli/              # Full automation CLI (s3pane-cli)
 ├── tests/
 │   └── S3Pane.Tests/            # 168 xUnit unit & integration tests (security, transfer, sync, AWS rules, UI invariants)
-├── scripts/                     # Portable self-contained publish scripts (Windows, Linux, macOS)
+├── installer/windows/           # Inno Setup 6 Windows Installer script (S3Pane-Setup-win-x64.exe)
+├── scripts/                     # Installer & portable self-contained publish scripts (Windows, Linux, macOS)
 └── docs/                        # Feature parity roadmap
 ```
 

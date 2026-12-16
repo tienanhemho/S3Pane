@@ -1,4 +1,4 @@
-name: Release Portable Builds
+name: Release Builds
 
 on:
   push:
@@ -41,13 +41,31 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n1 | tr -d '[:space:]')
+            VER="${VER:-1.0.0}"
+          fi
+          echo "value=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: ${VER}"
+
       - name: Run unit tests before packaging
         run: dotnet test S3Pane.sln -c Release --verbosity minimal
 
-      - name: Publish Windows portable package
+      - name: Install Inno Setup (Windows Installer)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: .\scripts\publish-windows.ps1 -Runtime ${{ matrix.rid }} -Configuration Release
+        run: choco install innosetup -y --no-progress
+
+      - name: Publish Windows portable package & Setup installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\scripts\publish-windows.ps1 -Runtime ${{ matrix.rid }} -Configuration Release -Version "${{ steps.version.outputs.value }}" -Installer
 
       - name: Publish Linux/macOS portable package
         if: runner.os != 'Windows'
@@ -55,16 +73,25 @@ jobs:
         run: |
           OUT_DIR="artifacts/S3Pane-${{ matrix.rid }}"
           mkdir -p "$OUT_DIR"
-          dotnet publish src/S3Pane.App/S3Pane.App.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
-          dotnet publish src/S3Pane.Cli/S3Pane.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
+          dotnet publish src/S3Pane.App/S3Pane.App.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
+          dotnet publish src/S3Pane.Cli/S3Pane.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
           chmod +x "$OUT_DIR/S3Pane" "$OUT_DIR/s3pane-cli"
           tar -czf "artifacts/S3Pane-${{ matrix.rid }}.tar.gz" -C "$OUT_DIR" .
 
-      - name: Upload release archive artifact
+      - name: Upload portable archive artifact
         uses: actions/upload-artifact@v7
         with:
           name: S3Pane-${{ matrix.rid }}
           path: artifacts/S3Pane-${{ matrix.rid }}.${{ matrix.ext }}
+          if-no-files-found: error
+
+      - name: Upload Windows Setup installer artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: S3Pane-Setup-${{ matrix.rid }}
+          path: artifacts/S3Pane-Setup-${{ matrix.rid }}.exe
+          if-no-files-found: error
 
   github-release:
     name: Create GitHub Release
@@ -72,7 +99,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Download all release archives
+      - name: Download all release archives & installers
         uses: actions/download-artifact@v8
         with:
           path: dist
