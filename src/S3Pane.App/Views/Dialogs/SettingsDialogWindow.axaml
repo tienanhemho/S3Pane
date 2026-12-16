@@ -1,0 +1,187 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Pane.App.ViewModels"
+        x:Class="S3Pane.App.Views.Dialogs.SettingsDialogWindow"
+        x:DataType="vm:SettingsDialogViewModel"
+        Title="S3Pane Options — Transfers, Thumbnails, Open Security, Proxy &amp; Filters"
+        Width="680"
+        Height="580"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <TextBlock Grid.Column="0"
+                 Text="{Binding ValidationMessage}"
+                 Foreground="#E06C75"
+                 FontSize="12"
+                 TextWrapping="Wrap"
+                 VerticalAlignment="Center"
+                 Margin="0,0,12,0" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Classes="toolbar-btn" Content="Cancel" IsCancel="True" Command="{Binding CancelCommand}" />
+        <Button Classes="toolbar-btn-accent" Content="Save &amp; Apply" IsDefault="True" Command="{Binding SaveCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <TabControl>
+      <!-- Tab 1: Transfers, Multipart & Checksums -->
+      <TabItem Header="Transfers &amp; Multipart">
+        <StackPanel Spacing="12" Margin="10">
+          <Grid ColumnDefinitions="*,150" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Global Max Concurrent Transfers (1–64)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="1" Maximum="64" Value="{Binding GlobalConcurrencyLimit}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Multipart Upload Threshold (MB, min 5 MB)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="5" Maximum="1024" Value="{Binding MultipartThresholdMb}" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Multipart Upload Part Size (MB, 5–512 MB — supports up to 5 TB)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="5" Maximum="512" Value="{Binding MultipartPartSizeMb}" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Resumable Range Download Chunk Size (MB, 1–128 MB)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="1" Maximum="128" Value="{Binding DownloadChunkSizeMb}" />
+          </Grid>
+
+          <Separator />
+
+          <CheckBox Content="Verify Data Integrity after Upload &amp; Download (MD5 / Multipart ETag)" IsChecked="{Binding VerifyIntegrity}" />
+          <Grid ColumnDefinitions="*,180">
+            <TextBlock Grid.Column="0" Text="Preferred Checksum Algorithm" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding ChecksumModes}" SelectedItem="{Binding PreferredChecksum}" HorizontalAlignment="Stretch" />
+          </Grid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 2: Bandwidth Throttling & Schedule -->
+      <TabItem Header="Bandwidth Throttling">
+        <StackPanel Spacing="12" Margin="10">
+          <CheckBox Content="Enable Global Bandwidth Limit (applied immediately to running transfers)" IsChecked="{Binding EnableBandwidthLimit}" />
+          <Grid ColumnDefinitions="*,160">
+            <TextBlock Grid.Column="0" Text="Max Global Transfer Speed (KB/s — e.g. 10240 = 10 MB/s)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Minimum="64" Maximum="1000000" Increment="512" Value="{Binding MaxBandwidthKbps}" IsEnabled="{Binding EnableBandwidthLimit}" />
+          </Grid>
+
+          <Separator />
+
+          <CheckBox Content="Enable Scheduled Bandwidth Cap (e.g. limit speed during office hours)" IsChecked="{Binding EnableBandwidthSchedule}" />
+          <Grid ColumnDefinitions="*,110,110" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="10" IsEnabled="{Binding EnableBandwidthSchedule}">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Schedule Window (Start Hour -> End Hour, 0–23)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="23" Value="{Binding ScheduleStartHour}" />
+            <NumericUpDown Grid.Row="0" Grid.Column="2" Minimum="0" Maximum="23" Value="{Binding ScheduleEndHour}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Scheduled Speed Cap (KB/s)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Minimum="64" Maximum="1000000" Increment="512" Value="{Binding ScheduledBandwidthKbps}" />
+          </Grid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 3: Network Proxy -->
+      <TabItem Header="Network Proxy">
+        <StackPanel Spacing="10" Margin="10">
+          <CheckBox Content="Route S3 Connections through Proxy Server (applies on reconnect)" IsChecked="{Binding ProxyEnabled}" />
+
+          <StackPanel Spacing="10" IsEnabled="{Binding ProxyEnabled}">
+            <Grid ColumnDefinitions="130,*,100" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="Protocol" FontSize="12" />
+                <ComboBox ItemsSource="{Binding ProxyProtocols}" SelectedItem="{Binding ProxyProtocol}" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="Proxy Host" FontSize="12" />
+                <TextBox Text="{Binding ProxyHost}" PlaceholderText="127.0.0.1 or proxy.corp.local" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Text="Port" FontSize="12" />
+                <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding ProxyPort}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="Username (optional)" FontSize="12" />
+                <TextBox Text="{Binding ProxyUsername}" PlaceholderText="Proxy username" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="Password (encrypted in Vault)" FontSize="12" />
+                <TextBox Text="{Binding ProxyPassword}" PasswordChar="•" PlaceholderText="Optional password" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 4: Global Upload/Download Filters -->
+      <TabItem Header="Transfer Filters">
+        <StackPanel Spacing="10" Margin="10">
+          <TextBlock Text="Use semicolon or newline-separated wildcard globs (e.g. *.log, .git/*) or regex prefixed with re: (e.g. re:^backup_\d+\.zip$)."
+                     FontSize="12"
+                     Opacity="0.8"
+                     TextWrapping="Wrap" />
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Include Patterns (leave blank to include all files)" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding IncludePatterns}" AcceptsReturn="True" Height="80" PlaceholderText="e.g. *.parquet;*.csv" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Exclude Patterns" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding ExcludePatterns}" AcceptsReturn="True" Height="110" PlaceholderText="*.tmp;*.s3panepart;Thumbs.db;.DS_Store" />
+          </StackPanel>
+        </StackPanel>
+      </TabItem>
+
+      <!-- Tab 5: Thumbnails, View Modes & Click-to-Open Security -->
+      <TabItem Header="Thumbnails &amp; Open Security">
+        <ScrollViewer>
+          <StackPanel Spacing="10" Margin="10">
+            <TextBlock Text="View Modes &amp; Zero-Trust Thumbnail Pipeline" FontSize="13" FontWeight="SemiBold" />
+
+            <Grid ColumnDefinitions="*,190" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Default View Mode for New Bucket Tabs" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ViewModes}" SelectedItem="{Binding DefaultViewMode}" HorizontalAlignment="Stretch" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Max Source Image Size for Thumbnails (MB, 1–200)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="200" Value="{Binding MaxThumbnailSourceMb}" IsEnabled="{Binding EnableThumbnails}" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Sanitized Disk Cache Cap (MB, 10–4096)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="10" Maximum="4096" Increment="50" Value="{Binding ThumbnailDiskCacheMaxMb}" IsEnabled="{Binding !ThumbnailsRamOnly}" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Disk Cache Retention TTL (Days, 1–90)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Row="3" Grid.Column="1" Minimum="1" Maximum="90" Value="{Binding ThumbnailDiskCacheTtlDays}" IsEnabled="{Binding !ThumbnailsRamOnly}" />
+            </Grid>
+
+            <CheckBox Content="Enable Lazy Viewport Thumbnails (validates magic bytes &amp; blocks pixel bombs)" IsChecked="{Binding EnableThumbnails}" />
+            <CheckBox Content="RAM-Only Thumbnails (Zero Disk Cache Footprint — nothing written to disk)" IsChecked="{Binding ThumbnailsRamOnly}" />
+            <CheckBox Content="Skip auto-thumbnails on Requester Pays buckets (prevents unexpected GET charges)" IsChecked="{Binding SkipThumbnailsOnRequesterPays}" />
+            <CheckBox Content="Skip auto-thumbnails on Glacier Instant Retrieval (GLACIER_IR) objects" IsChecked="{Binding SkipThumbnailsOnGlacierIr}" />
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+              <TextBlock Grid.Column="0" Text="{Binding ThumbnailCacheSummary}" FontSize="11.5" Opacity="0.78" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="mini-btn" Content="🗑 Clear Thumbnail Cache" Command="{Binding ClearThumbnailCacheCommand}" />
+            </Grid>
+
+            <Separator Margin="0,4" />
+
+            <TextBlock Text="Click-to-Open Security Policy (6-Gate Defense)" FontSize="13" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,220" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Double-Click Open Policy" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding OpenPolicies}" SelectedItem="{Binding FileOpenPolicy}" HorizontalAlignment="Stretch" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Max File Size for Sandboxed External Quick-Open (MB)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="2048" Increment="25" Value="{Binding MaxExternalOpenFileMb}" />
+            </Grid>
+
+            <CheckBox Content="Attach Windows Mark-of-the-Web (Zone.Identifier = Internet Zone 3) to staged temp files" IsChecked="{Binding WriteMarkOfTheWeb}" />
+            <CheckBox Content="Require Magic-Byte Anti-Masquerading Check before OS launch (blocks disguised EXE/ELF/LNK/SVG)" IsChecked="{Binding RequireMagicByteVerification}" />
+
+            <Border Padding="8,6" CornerRadius="4" Background="{DynamicResource S3InputBackgroundBrush}" BorderBrush="{DynamicResource S3BorderSubtleBrush}" BorderThickness="1">
+              <TextBlock Text="Note: Executables &amp; OS scripts (Tier 3: .exe, .ps1, .bat, .lnk, .sh, .js...) and active web/macro files (Tier 2: .svg, .html, .docm...) are always protected from shell launch and open safely inside S3Pane's Read-Only Viewer."
+                         FontSize="11"
+                         Opacity="0.8"
+                         TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

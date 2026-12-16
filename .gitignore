@@ -24,8 +24,8 @@ artifacts/
 *.db-wal
 *.sqlite
 *.key
-*.s3desk-accounts
-*.s3deskpart
+*.s3pane-accounts
+*.s3panepart
 *.lock
 .env
 .env.*

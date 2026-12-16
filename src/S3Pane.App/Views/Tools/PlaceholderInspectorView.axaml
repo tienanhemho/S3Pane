@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Pane.App.ViewModels"
+             x:Class="S3Pane.App.Views.Tools.PlaceholderInspectorView"
+             x:DataType="vm:PlaceholderInspectorToolViewModel">
+
+  <Border Padding="16">
+    <StackPanel Spacing="8" MaxWidth="680" HorizontalAlignment="Left">
+      <TextBlock Text="{Binding Heading}" FontSize="14" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Description}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding SelectedContext}" FontSize="12" FontFamily="Cascadia Code, Consolas, monospace" Foreground="#60A5FA" Margin="0,6,0,0" />
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -1,0 +1,201 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:vm="using:S3Pane.App.ViewModels"
+        x:Class="S3Pane.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/S3Pane.ico"
+        Title="S3Pane — Simultaneous Multi-Account Object Storage Manager"
+        Width="1440"
+        Height="900"
+        MinWidth="1024"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+N" Command="{Binding AddAccountCommand}" />
+    <KeyBinding Gesture="Ctrl+E" Command="{Binding AddExternalBucketFromMenuCommand}" />
+    <KeyBinding Gesture="Ctrl+G" Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="5" />
+    <KeyBinding Gesture="F5" Command="{Binding ActiveTabCopyAcrossPaneCommand}" />
+    <KeyBinding Gesture="F6" Command="{Binding ActiveTabMoveAcrossPaneCommand}" />
+    <KeyBinding Gesture="F7" Command="{Binding ActiveTabNewFolderCommand}" />
+    <KeyBinding Gesture="Ctrl+R" Command="{Binding ActiveTabRefreshCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+T" Command="{Binding ToggleThemeCommand}" />
+  </Window.KeyBindings>
+
+  <DockPanel>
+    <!-- Classic S3 Browser Menu Structure -->
+    <Menu DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource S3BorderSubtleBrush}">
+      <MenuItem Header="_Accounts">
+        <MenuItem Header="_Add Storage Account..." InputGesture="Ctrl+N" Command="{Binding AddAccountCommand}" />
+        <MenuItem Header="_Connect All Accounts Simultaneously" Command="{Binding ConnectAllAccountsCommand}" />
+        <Separator />
+        <MenuItem Header="Import / Export Encrypted _Accounts..." Command="{Binding OpenSecurityAndEncryptionDialogCommand}" />
+        <MenuItem Header="_Master Password Vault Lock..." Command="{Binding OpenSecurityAndEncryptionDialogCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Buckets">
+        <MenuItem Header="_Create New Bucket..." Command="{Binding CreateBucketFromMenuCommand}" />
+        <MenuItem Header="Add _External Bucket / Access Point..." InputGesture="Ctrl+E" Command="{Binding AddExternalBucketFromMenuCommand}" />
+        <Separator />
+        <MenuItem Header="Bucket _Policy Editor..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="0" />
+        <MenuItem Header="Block _Public Access..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="1" />
+        <MenuItem Header="_CORS Configuration..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="2" />
+        <MenuItem Header="_Lifecycle Rules Manager..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="3" />
+        <MenuItem Header="Static _Website Hosting..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="4" />
+        <MenuItem Header="Server Access _Logging, Acceleration &amp; Versioning..." InputGesture="Ctrl+G" Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="5" />
+        <MenuItem Header="Cost Allocation _Tags..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="6" />
+        <MenuItem Header="Calculate Bucket Size _Metrics &amp; Cross-Account Clone..." Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="7" />
+        <Separator />
+        <MenuItem Header="Object _Lock (WORM), Legal Hold &amp; Auto-Retention..." Command="{Binding OpenObjectLockDialogCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Files">
+        <MenuItem Header="_Upload Files..." Command="{Binding ActiveTabUploadCommand}" />
+        <MenuItem Header="_Download Selected..." Command="{Binding ActiveTabDownloadCommand}" />
+        <Separator />
+        <MenuItem Header="_Copy to Opposite Split Pane" InputGesture="F5" Command="{Binding ActiveTabCopyAcrossPaneCommand}" />
+        <MenuItem Header="_Move to Opposite Split Pane" InputGesture="F6" Command="{Binding ActiveTabMoveAcrossPaneCommand}" />
+        <MenuItem Header="Create New _Folder..." InputGesture="F7" Command="{Binding ActiveTabNewFolderCommand}" />
+        <MenuItem Header="_Delete Selected" InputGesture="Delete" Command="{Binding ActiveTabDeleteCommand}" />
+        <Separator />
+        <MenuItem Header="Generate _Web / Presigned URLs..." Command="{Binding ActiveTabWebUrlsCommand}" />
+        <MenuItem Header="Storage Class &amp; _Glacier Restore Wizard..." Command="{Binding ActiveTabStorageClassOrGlacierCommand}" />
+        <MenuItem Header="Calculate Folder / Prefix Size..." Command="{Binding ActiveTabFolderMetricsCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Tools">
+        <MenuItem Header="Folder &amp; Cross-Account _Sync Tool..." Command="{Binding OpenSyncToolCommand}" />
+        <MenuItem Header="Incomplete _Multipart Uploads Manager..." Command="{Binding OpenMultipartManagerCommand}" />
+        <MenuItem Header="Default HTTP _Headers &amp; Custom MIME Mapper..." Command="{Binding OpenDefaultHeadersDialogCommand}" />
+        <Separator />
+        <MenuItem Header="Transfer _Options, Bandwidth Throttling, Proxy &amp; Filters..." Command="{Binding OpenSettingsDialogCommand}" />
+        <Separator />
+        <MenuItem Header="Encryption (_SSE / CSE AES-256-GCM), Compression &amp; Master Password..." Command="{Binding OpenSecurityAndEncryptionDialogCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_CloudFront &amp; IAM">
+        <MenuItem Header="CloudFront _Distributions Manager..." Command="{Binding OpenCloudFrontManagerCommand}" CommandParameter="0" />
+        <MenuItem Header="CloudFront Batch Cache _Invalidation..." Command="{Binding OpenCloudFrontManagerCommand}" CommandParameter="1" />
+        <Separator />
+        <MenuItem Header="AWS _IAM Users, Keys &amp; Policies Manager..." Command="{Binding OpenIamManagerCommand}" CommandParameter="0" />
+        <MenuItem Header="🚀 2-Click Bucket _Sharing Wizard (IAM Sub-User)..." Command="{Binding OpenIamManagerCommand}" CommandParameter="2" />
+      </MenuItem>
+
+      <MenuItem Header="_View">
+        <MenuItem Header="Toggle _Dual-Pane Split View (Side-by-Side Accounts)" Command="{Binding ToggleSplitPaneCommand}" />
+        <MenuItem Header="_Refresh Active Tab" InputGesture="Ctrl+R" Command="{Binding ActiveTabRefreshCommand}" />
+        <Separator />
+        <MenuItem Header="Switch _Theme (Soft Dark / Soft Light)" InputGesture="Ctrl+Shift+T" Command="{Binding ToggleThemeCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Help">
+        <MenuItem Header="_About S3Pane" Command="{Binding ShowAboutCommand}" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Primary Multi-Account Action Toolbar -->
+    <Border DockPanel.Dock="Top"
+            Classes="chrome-bar"
+            Padding="8,6"
+            BorderThickness="0,0,0,1">
+      <WrapPanel Orientation="Horizontal">
+        <Button Classes="toolbar-btn-accent" Margin="0,0,6,0" Command="{Binding AddAccountCommand}" ToolTip.Tip="Add unlimited AWS S3, Cloudflare R2, MinIO, Wasabi, B2 accounts (Ctrl+N)">
+          <TextBlock Text="+ Add Account" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding ConnectAllAccountsCommand}" ToolTip.Tip="Connect all configured accounts simultaneously">
+          <TextBlock Text="⚡ Connect All" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,12,0" Command="{Binding AddExternalBucketFromMenuCommand}" ToolTip.Tip="Mount a shared External Bucket or Access Point (Ctrl+E)">
+          <TextBlock Text="🔗 External Bucket" />
+        </Button>
+
+        <Border Width="1" Margin="0,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding ToggleSplitPaneCommand}" ToolTip.Tip="Toggle Left/Right Dual-Pane Split Workspace for side-by-side multi-account operations">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="◫ Dual-Pane Split" />
+            <TextBlock Text="ON" FontWeight="Bold" Foreground="{DynamicResource S3SuccessBrush}" IsVisible="{Binding IsSplitPaneActive}" />
+          </StackPanel>
+        </Button>
+
+        <Border Width="1" Margin="6,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabUploadCommand}" ToolTip.Tip="Upload files to active pane">
+          <TextBlock Text="⬆ Upload" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabDownloadCommand}" ToolTip.Tip="Download selected files">
+          <TextBlock Text="⬇ Download" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabCopyAcrossPaneCommand}" ToolTip.Tip="Copy selected objects directly to the opposite Split Pane via RAM streaming (F5)">
+          <TextBlock Text="⇄ Copy Across Pane (F5)" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabNewFolderCommand}" ToolTip.Tip="Create new folder in active pane (F7)">
+          <TextBlock Text="📁 New Folder" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabRefreshCommand}" ToolTip.Tip="Refresh active browser tab (Ctrl+R)">
+          <TextBlock Text="↻ Refresh" />
+        </Button>
+
+        <Border Width="1" Margin="6,2,12,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenSyncToolCommand}" ToolTip.Tip="Open 3-Way Folder &amp; Cross-Account Sync Tool (Dry-Run Diff + Mirror)">
+          <TextBlock Text="🔄 Sync Tool" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenMultipartManagerCommand}" ToolTip.Tip="Scan &amp; abort orphaned incomplete multipart uploads">
+          <TextBlock Text="🧹 Multipart Cleanup" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding ActiveTabWebUrlsCommand}" ToolTip.Tip="Generate Single or Batch Web / Presigned URLs">
+          <TextBlock Text="🔗 Web URLs" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" IsEnabled="{Binding HasActiveTab}" Command="{Binding OpenActiveBucketPropertiesTabCommand}" CommandParameter="0" ToolTip.Tip="Manage Bucket Policy, CORS, Lifecycle, Hosting, Logging, Tags &amp; Cross-Account Clone">
+          <TextBlock Text="🛡 Bucket Properties" />
+        </Button>
+        <Button Classes="toolbar-btn" Margin="0,0,6,0" Command="{Binding OpenSecurityAndEncryptionDialogCommand}" ToolTip.Tip="Configure SSE-S3/KMS/SSE-C, Client-Side AES-256-GCM Encryption, Compression, Master Password &amp; Encrypted Account Backup">
+          <TextBlock Text="🔐 Security &amp; Encryption" />
+        </Button>
+        <Button Classes="toolbar-btn" Command="{Binding OpenSettingsDialogCommand}" ToolTip.Tip="Configure Multipart Size, Checksums, Bandwidth Throttle, Proxy &amp; Filters">
+          <TextBlock Text="⚙ Options" />
+        </Button>
+      </WrapPanel>
+    </Border>
+
+    <!-- Bottom Live Multi-Account Status Bar -->
+    <Border DockPanel.Dock="Bottom"
+            Classes="chrome-bar"
+            Padding="10,4"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding ConnectedSummary}"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource S3SuccessBrush}"
+                   Margin="0,0,16,0"
+                   VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding StatusMessage}"
+                   FontSize="12"
+                   Opacity="0.85"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2"
+                   Text="{Binding BandwidthBadge}"
+                   FontSize="11"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource S3InfoBrush}"
+                   Margin="12,0"
+                   VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3"
+                   Text="S3Pane v1.0.0 • .NET 10 LTS + Avalonia 12 (GPU Skia)"
+                   FontSize="11"
+                   Opacity="0.6"
+                   Margin="8,0,0,0"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Main Dockable Multi-Account Workspace -->
+    <dock:DockControl Layout="{Binding Layout}" />
+  </DockPanel>
+</Window>

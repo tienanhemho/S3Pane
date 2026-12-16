@@ -1,0 +1,172 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Pane.App.ViewModels"
+        xmlns:models="using:S3Pane.Core.Models"
+        x:Class="S3Pane.App.Views.Dialogs.AccountDialogWindow"
+        x:DataType="vm:AccountDialogViewModel"
+        Title="{Binding WindowTitle}"
+        Width="560"
+        Height="640"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel Margin="18">
+    <!-- Footer Buttons -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,14,0,0">
+      <Button Grid.Column="0"
+              Classes="toolbar-btn"
+              Content="⚡ Test Connection"
+              IsEnabled="{Binding !IsTesting}"
+              Command="{Binding TestConnectionCommand}" />
+      <ProgressBar Grid.Column="1"
+                   IsIndeterminate="True"
+                   Width="80"
+                   Height="4"
+                   Margin="10,0"
+                   HorizontalAlignment="Left"
+                   IsVisible="{Binding IsTesting}" />
+      <Button Grid.Column="2"
+              Classes="toolbar-btn"
+              Content="Cancel"
+              Margin="0,0,8,0"
+              IsCancel="True"
+              Command="{Binding CancelCommand}" />
+      <Button Grid.Column="3"
+              Classes="toolbar-btn-accent"
+              Content="Save Account"
+              IsDefault="True"
+              Command="{Binding SaveCommand}" />
+    </Grid>
+
+    <!-- Validation / Test Status Banner -->
+    <Border DockPanel.Dock="Bottom"
+            Padding="10,8"
+            CornerRadius="5"
+            Margin="0,10,0,0"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            IsVisible="{Binding TestStatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding TestStatusMessage}"
+                 FontSize="12"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Spacing="10" Margin="0,0,8,0">
+        <Grid ColumnDefinitions="*,140" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Provider Preset" FontSize="12" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding Providers}"
+                      SelectedItem="{Binding SelectedProvider}"
+                      HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:ProviderPreset">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Badge Color" FontSize="12" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding AccentPalette}"
+                      SelectedItem="{Binding AccentColorHex}"
+                      HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,180" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Display Name" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding DisplayName}" PlaceholderText="e.g. AWS Production or Cloudflare R2 CDN" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="CLI / URI Alias" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding Alias}" PlaceholderText="e.g. aws-prod" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Cloudflare R2 Helper -->
+        <StackPanel Spacing="4" IsVisible="{Binding IsCloudflareR2}">
+          <TextBlock Text="Cloudflare Account ID (auto-fills R2 Endpoint)" FontSize="12" FontWeight="SemiBold" />
+          <TextBox Text="{Binding CloudflareAccountId}" PlaceholderText="32-char Cloudflare Account ID" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,150" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Service Endpoint URL (blank for default AWS S3)" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding ServiceUrl}" PlaceholderText="{Binding EndpointPlaceholder}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Region" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding Region}" PlaceholderText="us-east-1" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Authentication Mode" FontSize="12" FontWeight="SemiBold" />
+          <ComboBox ItemsSource="{Binding AuthModes}"
+                    SelectedItem="{Binding SelectedAuthMode}"
+                    HorizontalAlignment="Stretch" />
+        </StackPanel>
+
+        <!-- Access Key / Secret Key Fields -->
+        <StackPanel Spacing="8" IsVisible="{Binding IsAccessKeyMode}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Access Key ID" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding AccessKeyId}" PlaceholderText="AKIA..." />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Secret Access Key (Encrypted with Windows DPAPI / AES-256-GCM)" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding SecretAccessKey}" PasswordChar="•" PlaceholderText="Secret Access Key" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Session Token (optional — STS temporary credentials)" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding SessionToken}" PasswordChar="•" PlaceholderText="Optional STS Session Token" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- AWS CLI / SSO Profile Field -->
+        <StackPanel Spacing="4" IsVisible="{Binding IsAwsProfileMode}">
+          <TextBlock Text="AWS CLI / SSO Profile Name (~/.aws/config &amp; ~/.aws/credentials)" FontSize="12" FontWeight="SemiBold" />
+          <TextBox Text="{Binding AwsProfileName}" PlaceholderText="default" />
+        </StackPanel>
+
+        <!-- STS AssumeRole Fields -->
+        <StackPanel Spacing="8" IsVisible="{Binding IsAssumeRoleMode}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="IAM Role ARN (STS AssumeRole)" FontSize="12" FontWeight="SemiBold" />
+            <TextBox Text="{Binding RoleArn}" PlaceholderText="arn:aws:iam::123456789012:role/S3AdminRole" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <TextBlock Text="Session Name" FontSize="12" />
+              <TextBox Text="{Binding SessionName}" PlaceholderText="S3PaneSession" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="External ID (optional)" FontSize="12" />
+              <TextBox Text="{Binding ExternalId}" PlaceholderText="Optional External ID" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Spacing="4">
+            <TextBlock Text="MFA Device Serial ARN (optional)" FontSize="12" />
+            <TextBox Text="{Binding MfaSerialNumber}" PlaceholderText="arn:aws:iam::123456789012:mfa/user" />
+          </StackPanel>
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,150" ColumnSpacing="10" Margin="0,4,0,0">
+          <StackPanel Grid.Column="0" Spacing="6">
+            <CheckBox Content="Use HTTPS / TLS (disable only for local HTTP MinIO / dev endpoints)" IsChecked="{Binding UseHttps}" />
+            <CheckBox Content="Use Path-Style Addressing (required for MinIO / Ceph / many S3 endpoints)" IsChecked="{Binding ForcePathStyle}" />
+            <CheckBox Content="Auto-connect simultaneously on S3Pane startup" IsChecked="{Binding AutoConnectOnStartup}" />
+            <CheckBox Content="Enable Requester Pays by default" IsChecked="{Binding DefaultRequesterPays}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Max Parallel Transfers" FontSize="12" FontWeight="SemiBold" />
+            <NumericUpDown Minimum="1" Maximum="32" Value="{Binding MaxConcurrentTransfers}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

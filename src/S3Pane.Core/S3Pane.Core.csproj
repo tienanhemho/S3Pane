@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>S3Pane.Core</RootNamespace>
+    <AssemblyName>S3Pane.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

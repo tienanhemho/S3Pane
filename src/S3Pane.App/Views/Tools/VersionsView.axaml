@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Pane.App.ViewModels"
+             x:Class="S3Pane.App.Views.Tools.VersionsView"
+             x:DataType="vm:VersionsToolViewModel">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0" Text="{Binding StatusBanner}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="60" Height="4" Margin="8,0" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Classes="mini-btn" Margin="4,0" Content="⬇ Download Version" Command="{Binding DownloadSelectedVersionCommand}" />
+        <Button Grid.Column="3" Classes="mini-btn" Margin="4,0" Content="↺ Restore as Latest" Command="{Binding RestoreSelectedVersionCommand}" />
+        <Button Grid.Column="4" Classes="mini-btn" Margin="4,0" Content="🗑 Delete Permanently" Command="{Binding DeleteSelectedVersionCommand}" />
+        <Button Grid.Column="5" Classes="mini-btn" Content="↻ Refresh" Command="{Binding RefreshCommand}" />
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Classes="list-col-header">
+      <Grid ColumnDefinitions="115,200,2*,85,145,110">
+        <TextBlock Grid.Column="0" Text="State" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" />
+        <TextBlock Grid.Column="1" Text="Version ID" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="2" Text="Key" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="3" Text="Size" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="4" Text="Last Modified" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="5" Text="Storage Class" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" />
+      </Grid>
+    </Border>
+
+    <ListBox Classes="compact-list" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}">
+      <ListBox.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="📋 Copy Version ID" Command="{Binding CopySelectedVersionIdCommand}" />
+          <Separator />
+          <MenuItem Header="⬇ Download Version" Command="{Binding DownloadSelectedVersionCommand}" />
+          <MenuItem Header="↺ Restore as Latest" Command="{Binding RestoreSelectedVersionCommand}" />
+          <MenuItem Header="🗑 Delete Permanently" Command="{Binding DeleteSelectedVersionCommand}" />
+        </ContextMenu>
+      </ListBox.ContextMenu>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ObjectVersionRowViewModel">
+          <Grid ColumnDefinitions="115,200,2*,85,145,110">
+            <TextBlock Grid.Column="0" Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding VersionIdDisplay}" FontSize="11" FontFamily="Cascadia Code, Consolas, monospace" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" ToolTip.Tip="{Binding VersionIdDisplay}" />
+            <TextBlock Grid.Column="2" Text="{Binding Key}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding SizeDisplay}" FontSize="11" Margin="4,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding LastModifiedDisplay}" FontSize="11" Margin="4,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="5" Text="{Binding StorageClass}" FontSize="11" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

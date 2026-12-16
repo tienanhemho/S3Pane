@@ -28,10 +28,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore S3Desk.sln
+        run: dotnet restore S3Pane.sln
 
       - name: Build solution (Release, zero warnings)
-        run: dotnet build S3Desk.sln -c Release --no-restore -warnaserror
+        run: dotnet build S3Pane.sln -c Release --no-restore -warnaserror
 
       - name: Run xUnit test suite
-        run: dotnet test S3Desk.sln -c Release --no-build --verbosity normal
+        run: dotnet test S3Pane.sln -c Release --no-build --verbosity normal
