@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>S3Desk.Core</RootNamespace>
+    <AssemblyName>S3Desk.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

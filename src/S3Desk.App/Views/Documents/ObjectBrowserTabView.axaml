@@ -1,0 +1,410 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Desk.App.ViewModels"
+             x:Class="S3Desk.App.Views.Documents.ObjectBrowserTabView"
+             x:DataType="vm:ObjectBrowserTabViewModel"
+             DragDrop.AllowDrop="True"
+             KeyDown="OnTabKeyDown">
+
+  <UserControl.Resources>
+    <ContextMenu x:Key="ObjectActionsContextMenu">
+      <MenuItem Header="👁 Quick Look / View In-App (Safe, RAM-Only)" Command="{Binding QuickLookSelectedCommand}" />
+      <MenuItem Header="↗ Open with OS App (Sandboxed Temp + MoTW)..." Command="{Binding OpenSelectedExternalCommand}" />
+      <Separator />
+      <MenuItem Header="Download Selected..." Command="{Binding DownloadSelectedCommand}" />
+      <MenuItem Header="Copy to Opposite Split Pane (F5)" Command="{Binding CopySelectedToOppositePaneCommand}" />
+      <MenuItem Header="Move to Opposite Split Pane (F6)" Command="{Binding MoveSelectedToOppositePaneCommand}" />
+      <MenuItem Header="Rename... (F2)" Command="{Binding RenameSelectedCommand}" />
+      <Separator />
+      <MenuItem Header="Generate Web / Presigned URLs..." Command="{Binding GenerateWebUrlsCommand}" />
+      <MenuItem Header="Storage Class &amp; Glacier Restore..." Command="{Binding ChangeStorageClassOrGlacierCommand}" />
+      <MenuItem Header="Invalidate in CloudFront..." Command="{Binding InvalidateSelectedInCloudFrontCommand}" />
+      <MenuItem Header="Calculate Folder / Prefix Size..." Command="{Binding CalculateCurrentFolderMetricsCommand}" />
+      <Separator />
+      <MenuItem Header="Upload Files Here..." Command="{Binding UploadFilesCommand}" />
+      <MenuItem Header="Create New Folder... (F7)" Command="{Binding CreateFolderCommand}" />
+      <MenuItem Header="Copy S3 URI" Command="{Binding CopyS3UriCommand}" />
+      <Separator />
+      <MenuItem Header="Delete Selected (Del)" Command="{Binding DeleteSelectedCommand}" />
+    </ContextMenu>
+  </UserControl.Resources>
+
+  <DockPanel>
+    <!-- Top Account Context & URI Navigation Bar -->
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+        <!-- Row 0: Account Pill + Back/Fwd/Up + URI Bar + Go + Filter + S3 Prefix Search -->
+        <Border Grid.Row="0" Grid.Column="0"
+                Classes="provider-badge"
+                Background="{Binding AccentBrush}"
+                Margin="0,0,6,0">
+          <TextBlock Text="{Binding ProviderBadge}"
+                     FontSize="10"
+                     FontWeight="Bold"
+                     Foreground="#EEF2F8" />
+        </Border>
+
+        <TextBlock Grid.Row="0" Grid.Column="1"
+                   Text="{Binding AccountDisplayName}"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Margin="0,0,6,0"
+                   VerticalAlignment="Center" />
+
+        <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0">
+          <Button Classes="mini-btn" Content="◀" ToolTip.Tip="Back (cached)" Command="{Binding GoBackCommand}" />
+          <Button Classes="mini-btn" Content="▶" ToolTip.Tip="Forward (cached)" Command="{Binding GoForwardCommand}" />
+          <Button Classes="mini-btn" Content="⬆ Up" IsEnabled="{Binding CanNavigateUp}" Command="{Binding NavigateUpCommand}" />
+        </StackPanel>
+
+        <TextBox Grid.Row="0" Grid.Column="3"
+                 Classes="compact"
+                 Text="{Binding UriBarText}"
+                 PlaceholderText="s3://account/bucket/prefix/"
+                 KeyDown="OnUriKeyDown" />
+
+        <Button Grid.Row="0" Grid.Column="4"
+                Classes="mini-btn"
+                Content="Go"
+                Margin="6,0"
+                Command="{Binding NavigateToUriCommand}" />
+
+        <TextBox Grid.Row="0" Grid.Column="5"
+                 Classes="compact"
+                 Width="165"
+                 Text="{Binding FilterText}"
+                 PlaceholderText="Filter / prefix..."
+                 KeyDown="OnFilterKeyDown" />
+
+        <Button Grid.Row="0" Grid.Column="6"
+                Classes="mini-btn"
+                Margin="4,0,0,0"
+                Content="🔎 S3"
+                ToolTip.Tip="Server-side S3 Prefix Search (searches all pages on S3 directly)"
+                Command="{Binding SearchServerPrefixCommand}" />
+
+        <!-- Row 1: Action Toolbar + View Mode Switcher -->
+        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="7" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+          <WrapPanel Grid.Column="0" Orientation="Horizontal">
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="⬆ Upload" Command="{Binding UploadFilesCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="⬇ Download" IsEnabled="{Binding HasSelection}" Command="{Binding DownloadSelectedCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="👁 Quick Look" Command="{Binding QuickLookSelectedCommand}" ToolTip.Tip="Open safe zero-disk In-App Viewer (Space / Double-Click)" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="⇄ Copy (F5)" IsEnabled="{Binding HasSelection}" Command="{Binding CopySelectedToOppositePaneCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="✂ Move (F6)" IsEnabled="{Binding HasSelection}" Command="{Binding MoveSelectedToOppositePaneCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="📁 Folder (F7)" Command="{Binding CreateFolderCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="✏ Rename (F2)" IsEnabled="{Binding HasSelection}" Command="{Binding RenameSelectedCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="🗑 Delete" IsEnabled="{Binding HasSelection}" Command="{Binding DeleteSelectedCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="📋 URI" Command="{Binding CopyS3UriCommand}" />
+            <Button Classes="mini-btn" Margin="0,0,4,0" Content="★" ToolTip.Tip="Bookmark Current Location" Command="{Binding BookmarkCurrentLocationCommand}" />
+            <Button Classes="mini-btn" Content="↻" ToolTip.Tip="Refresh from S3 (bypass cache, Ctrl+R)" Command="{Binding RefreshCommand}" />
+          </WrapPanel>
+
+          <!-- View Mode Switcher + Pause Thumbs -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
+            <ToggleButton IsChecked="{Binding IsThumbnailsPaused}"
+                          IsVisible="{Binding IsVisualThumbnailMode}"
+                          Padding="6,2" FontSize="11" MinHeight="24" Margin="0,0,4,0"
+                          ToolTip.Tip="Pause or resume thumbnail downloading on slow/metered connections">
+              <TextBlock Text="⏸ Thumbs" />
+            </ToggleButton>
+            <ToggleButton IsChecked="{Binding IsDetailsView, Mode=OneWay}"
+                          Command="{Binding SetDetailsViewCommand}"
+                          Padding="7,2" FontSize="11" MinHeight="24"
+                          ToolTip.Tip="Details Table (Ctrl+1)">
+              <TextBlock Text="☰ Details" />
+            </ToggleButton>
+            <ToggleButton IsChecked="{Binding IsMediumGridView, Mode=OneWay}"
+                          Command="{Binding SetMediumGridViewCommand}"
+                          Padding="7,2" FontSize="11" MinHeight="24"
+                          ToolTip.Tip="Virtualized Medium Thumbnails Grid (Ctrl+2)">
+              <TextBlock Text="▦ Grid" />
+            </ToggleButton>
+            <ToggleButton IsChecked="{Binding IsLargeGridView, Mode=OneWay}"
+                          Command="{Binding SetLargeGridViewCommand}"
+                          Padding="7,2" FontSize="11" MinHeight="24"
+                          ToolTip.Tip="Virtualized Large Thumbnails Grid (Ctrl+3)">
+              <TextBlock Text="⊞ Large" />
+            </ToggleButton>
+            <ToggleButton IsChecked="{Binding IsGalleryView, Mode=OneWay}"
+                          Command="{Binding SetGalleryViewCommand}"
+                          Padding="7,2" FontSize="11" MinHeight="24"
+                          ToolTip.Tip="Gallery Quick-Look View (Ctrl+4)">
+              <TextBlock Text="🖼 Gallery" />
+            </ToggleButton>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- Bottom Status, Cancel Load & Pagination Strip -->
+    <Border DockPanel.Dock="Bottom"
+            Classes="chrome-bar"
+            Padding="8,4"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding StatusSummary}"
+                   FontSize="11"
+                   Opacity="0.82"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1"
+                     IsIndeterminate="True"
+                     Width="85"
+                     Height="4"
+                     Margin="8,0"
+                     IsVisible="{Binding IsLoading}"
+                     VerticalAlignment="Center" />
+        <Button Grid.Column="2"
+                Classes="mini-btn"
+                Margin="0,0,6,0"
+                Content="⏹ Stop"
+                IsVisible="{Binding IsLoading}"
+                Command="{Binding CancelLoadCommand}" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasMorePages}">
+          <Button Classes="mini-btn" Content="Load Next 1,000" Command="{Binding LoadMoreCommand}" />
+          <Button Classes="mini-btn" Content="Load All Pages" Command="{Binding LoadAllRemainingPagesCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Main Content Area: 4 Fully Virtualized View Modes -->
+    <Grid>
+      <!-- Mode 1: High-Performance Virtualized Details TreeDataGrid -->
+      <TreeDataGrid x:Name="ObjectsGrid"
+                    IsVisible="{Binding IsDetailsView}"
+                    Source="{Binding GridSource}"
+                    CanUserResizeColumns="True"
+                    CanUserSortColumns="True"
+                    DoubleTapped="OnGridDoubleTapped"
+                    ContextMenu="{StaticResource ObjectActionsContextMenu}" />
+
+      <!-- Mode 2 & 3: 100% Virtualized Row-Grouped Thumbnails Grid (Handles 100k+ items at 120 FPS!) -->
+      <ListBox x:Name="VirtualizedGridList"
+               IsVisible="{Binding IsGridView}"
+               ItemsSource="{Binding VirtualizedGridRows}"
+               Background="Transparent"
+               Padding="8,6"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               SizeChanged="OnVirtualizedGridSizeChanged"
+               ContainerPrepared="OnGridRowContainerPrepared"
+               ContainerClearing="OnGridRowContainerClearing"
+               ContextMenu="{StaticResource ObjectActionsContextMenu}">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel Orientation="Vertical" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+          </Style>
+          <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+          </Style>
+          <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+          </Style>
+          <Style Selector="Border.object-card">
+            <Setter Property="Background" Value="{DynamicResource S3CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+          </Style>
+          <Style Selector="Border.object-card.selected">
+            <Setter Property="Background" Value="{DynamicResource S3CardSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource S3CardSelectedBorderBrush}" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ObjectGridRowGroup">
+            <ItemsControl ItemsSource="{Binding Items}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ObjectRowViewModel">
+                  <Border Classes="object-card"
+                          Classes.selected="{Binding IsSelected}"
+                          Width="{Binding $parent[UserControl].((vm:ObjectBrowserTabViewModel)DataContext).GridTileWidth}"
+                          Height="{Binding $parent[UserControl].((vm:ObjectBrowserTabViewModel)DataContext).GridTileHeight}"
+                          Margin="4"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="6"
+                          ToolTip.Tip="{Binding SecurityTooltip}"
+                          PointerPressed="OnGridCardPointerPressed"
+                          DoubleTapped="OnGridCardDoubleTapped">
+                    <Grid RowDefinitions="*,Auto,Auto">
+                      <!-- Thumbnail / Typed Category Fallback Icon Area -->
+                      <Border Grid.Row="0"
+                              Height="{Binding $parent[UserControl].((vm:ObjectBrowserTabViewModel)DataContext).GridThumbHeight}"
+                              Background="{DynamicResource S3InputBackgroundBrush}"
+                              CornerRadius="4"
+                              ClipToBounds="True">
+                        <Grid>
+                          <Image Source="{Binding Thumbnail}"
+                                 Stretch="Uniform"
+                                 IsVisible="{Binding HasThumbnail}" />
+
+                          <StackPanel HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Spacing="3"
+                                      IsVisible="{Binding ShowFallbackIcon}">
+                            <TextBlock Text="{Binding CardIconGlyph}"
+                                       FontSize="30"
+                                       HorizontalAlignment="Center" />
+                            <Border Background="{Binding CategoryAccentBrush}"
+                                    CornerRadius="3"
+                                    Padding="5,1"
+                                    Opacity="0.88"
+                                    HorizontalAlignment="Center">
+                              <TextBlock Text="{Binding TypeLabel}"
+                                         FontSize="9.5"
+                                         FontWeight="Bold"
+                                         Foreground="#141820" />
+                            </Border>
+                          </StackPanel>
+
+                          <ProgressBar IsIndeterminate="True"
+                                       Height="3"
+                                       VerticalAlignment="Bottom"
+                                       IsVisible="{Binding IsThumbnailLoading}" />
+
+                          <Border HorizontalAlignment="Right"
+                                  VerticalAlignment="Top"
+                                  Margin="4"
+                                  Padding="5,1"
+                                  CornerRadius="3"
+                                  Background="{Binding SecurityBadgeBrush}"
+                                  IsVisible="{Binding HasSecurityBadge}">
+                            <TextBlock Text="{Binding SecurityBadgeText}"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="#EEF2F8" />
+                          </Border>
+                        </Grid>
+                      </Border>
+
+                      <TextBlock Grid.Row="1"
+                                 Text="{Binding Name}"
+                                 FontSize="11.5"
+                                 FontWeight="Medium"
+                                 TextTrimming="CharacterEllipsis"
+                                 Margin="2,5,2,0" />
+
+                      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="2,1,2,0">
+                        <TextBlock Grid.Column="0" Text="{Binding DisplaySize}" FontSize="10" Opacity="0.65" />
+                        <TextBlock Grid.Column="1" Text="{Binding TypeLabel}" FontSize="10" Opacity="0.55" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Mode 4: Gallery / Quick-Look Split View (Large Stage + Virtualized Filmstrip) -->
+      <Grid IsVisible="{Binding IsGalleryView}" RowDefinitions="*,Auto,126">
+        <DockPanel Grid.Row="0" Background="{DynamicResource S3InputBackgroundBrush}">
+          <Border DockPanel.Dock="Top" Classes="chrome-bar" Padding="8,4" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" Margin="0,0,8,0">
+                <Button Classes="mini-btn" Content="◀" Command="{Binding GalleryPreviousCommand}" ToolTip.Tip="Previous item" />
+                <Button Classes="mini-btn" Content="▶" Command="{Binding GalleryNextCommand}" ToolTip.Tip="Next item" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding GalleryStatusText}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <ProgressBar Grid.Column="2" IsIndeterminate="True" Width="60" Height="4" Margin="8,0" IsVisible="{Binding GalleryIsLoading}" VerticalAlignment="Center" />
+              <Button Grid.Column="3" Classes="mini-btn" Margin="4,0" Content="🔍 Lightbox" Command="{Binding QuickLookSelectedCommand}" />
+              <Button Grid.Column="4" Classes="mini-btn" Content="↗ Open OS App" Command="{Binding OpenSelectedExternalCommand}" />
+            </Grid>
+          </Border>
+
+          <Grid>
+            <Image Source="{Binding GalleryPreviewBitmap}"
+                   Stretch="Uniform"
+                   StretchDirection="DownOnly"
+                   Margin="12"
+                   IsVisible="{Binding GalleryShowImage}" />
+
+            <ScrollViewer Padding="12" IsVisible="{Binding GalleryShowText}">
+              <SelectableTextBlock Text="{Binding GalleryPreviewText}"
+                                   FontFamily="Cascadia Code, Consolas, monospace"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+            </ScrollViewer>
+          </Grid>
+        </DockPanel>
+
+        <Border Grid.Row="1" Height="1" Background="{DynamicResource S3BorderSubtleBrush}" />
+
+        <ListBox x:Name="GalleryFilmstripList"
+                 Grid.Row="2"
+                 ItemsSource="{Binding DisplayedRows}"
+                 SelectedItem="{Binding SelectedRow}"
+                 Background="{DynamicResource S3ChromeBarBrush}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 ContainerPrepared="OnFilmstripContainerPrepared"
+                 ContainerClearing="OnFilmstripContainerClearing"
+                 DoubleTapped="OnGridDoubleTapped"
+                 ContextMenu="{StaticResource ObjectActionsContextMenu}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="4,6" />
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="Border.filmstrip-card">
+              <Setter Property="Background" Value="{DynamicResource S3CardBackgroundBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+            </Style>
+            <Style Selector="Border.filmstrip-card.selected">
+              <Setter Property="Background" Value="{DynamicResource S3CardSelectedBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource S3CardSelectedBorderBrush}" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ObjectRowViewModel">
+              <Border Classes="filmstrip-card"
+                      Classes.selected="{Binding IsSelected}"
+                      Width="112"
+                      Height="106"
+                      BorderThickness="1"
+                      CornerRadius="5"
+                      Padding="4"
+                      ToolTip.Tip="{Binding SecurityTooltip}">
+                <Grid RowDefinitions="*,Auto">
+                  <Border Grid.Row="0"
+                          Background="{DynamicResource S3InputBackgroundBrush}"
+                          CornerRadius="3"
+                          ClipToBounds="True">
+                    <Grid>
+                      <Image Source="{Binding Thumbnail}" Stretch="Uniform" IsVisible="{Binding HasThumbnail}" />
+                      <TextBlock Text="{Binding CardIconGlyph}" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowFallbackIcon}" />
+                      <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2" Padding="3,0" CornerRadius="2" Background="{Binding SecurityBadgeBrush}" IsVisible="{Binding HasSecurityBadge}">
+                        <TextBlock Text="{Binding SecurityBadgeText}" FontSize="8" FontWeight="Bold" Foreground="#EEF2F8" />
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="2,3,2,0" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</UserControl>

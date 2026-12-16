@@ -1,0 +1,42 @@
+# .NET / Visual Studio / Rider / VS Code
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+*.nupkg
+
+# Published outputs & archives
+publish/
+artifacts/
+
+# Local databases, vaults, backups & secrets (never commit user credentials)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.key
+*.s3desk-accounts
+*.s3deskpart
+*.lock
+.env
+.env.*
+temp-open/
+thumbs/
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# OS generated
+.DS_Store
+Thumbs.db
+desktop.ini

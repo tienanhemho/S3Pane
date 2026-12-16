@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Desk.App.ViewModels"
+             x:Class="S3Desk.App.Views.Tools.TransferQueueView"
+             x:DataType="vm:TransferQueueToolViewModel">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding SummaryText}"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+          <Button Classes="mini-btn" Content="⏸ Pause" Command="{Binding PauseSelectedCommand}" />
+          <Button Classes="mini-btn" Content="▶ Resume" Command="{Binding ResumeSelectedCommand}" />
+          <Button Classes="mini-btn" Content="✕ Cancel" Command="{Binding CancelSelectedCommand}" />
+          <Button Classes="mini-btn" Content="↻ Retry" Command="{Binding RetrySelectedCommand}" />
+          <Border Width="1" Background="{DynamicResource S3BorderSubtleBrush}" Margin="2,2" />
+          <Button Classes="mini-btn" Content="⏸ Pause All" Command="{Binding PauseAllCommand}" />
+          <Button Classes="mini-btn" Content="▶ Resume All" Command="{Binding ResumeAllCommand}" />
+          <Button Classes="mini-btn" Content="↻ Retry Failed" Command="{Binding RetryAllFailedCommand}" />
+          <Button Classes="mini-btn" Content="Clear Finished" Command="{Binding ClearFinishedCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Classes="list-col-header">
+      <Grid ColumnDefinitions="125,2*,2*,105,115,80,120,80">
+        <TextBlock Grid.Column="0" Text="Type" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" />
+        <TextBlock Grid.Column="1" Text="Source" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
+        <TextBlock Grid.Column="2" Text="Destination" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
+        <TextBlock Grid.Column="3" Text="Progress" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
+        <TextBlock Grid.Column="4" Text="Size" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="6,0" />
+        <TextBlock Grid.Column="5" Text="Speed" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="6" Text="Integrity" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" Margin="4,0" />
+        <TextBlock Grid.Column="7" Text="Status" FontSize="10.5" FontWeight="SemiBold" Opacity="0.7" />
+      </Grid>
+    </Border>
+
+    <ListBox Classes="compact-list"
+             ItemsSource="{Binding Jobs}"
+             SelectedItem="{Binding SelectedJob}">
+      <ListBox.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="⏸ Pause Selected" Command="{Binding PauseSelectedCommand}" />
+          <MenuItem Header="▶ Resume Selected" Command="{Binding ResumeSelectedCommand}" />
+          <MenuItem Header="✕ Cancel Selected" Command="{Binding CancelSelectedCommand}" />
+          <MenuItem Header="↻ Retry Selected" Command="{Binding RetrySelectedCommand}" />
+          <Separator />
+          <MenuItem Header="⏸ Pause All Active / Queued" Command="{Binding PauseAllCommand}" />
+          <MenuItem Header="▶ Resume All Paused" Command="{Binding ResumeAllCommand}" />
+          <MenuItem Header="↻ Retry All Failed" Command="{Binding RetryAllFailedCommand}" />
+          <Separator />
+          <MenuItem Header="📋 Copy Transfer Details / Error" Command="{Binding CopySelectedDetailsCommand}" />
+          <MenuItem Header="Clear Finished Transfers" Command="{Binding ClearFinishedCommand}" />
+        </ContextMenu>
+      </ListBox.ContextMenu>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:TransferJobRowViewModel">
+          <Grid ColumnDefinitions="125,2*,2*,105,115,80,120,80">
+            <TextBlock Grid.Column="0" Text="{Binding DirectionLabel}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding SourceDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding SourceDisplay}" />
+            <TextBlock Grid.Column="2" Text="{Binding DestinationDisplay}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding DestinationDisplay}" />
+            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="8" Margin="6,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding SizeProgressDisplay}" FontSize="11" Margin="6,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="5" Text="{Binding SpeedDisplay}" FontSize="11" Margin="4,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="6" Text="{Binding IntegrityDisplay}" FontSize="11" Foreground="{DynamicResource S3SuccessBrush}" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" ToolTip.Tip="{Binding IntegrityDisplay}" />
+            <TextBlock Grid.Column="7" Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" ToolTip.Tip="{Binding ErrorMessage}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

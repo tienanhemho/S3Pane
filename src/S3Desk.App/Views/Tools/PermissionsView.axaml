@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Desk.App.ViewModels"
+             x:Class="S3Desk.App.Views.Tools.PermissionsView"
+             x:DataType="vm:PermissionsToolViewModel">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0" Text="{Binding StatusBanner}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="55" Height="4" Margin="6,0" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="2" ItemsSource="{Binding CannedAcls}" SelectedItem="{Binding SelectedCannedAcl}" Width="165" Margin="4,0" IsEnabled="{Binding HasTarget}" />
+        <Button Grid.Column="3" Classes="mini-btn" Margin="4,0" Content="Apply Canned ACL" Command="{Binding ApplyCannedAclCommand}" />
+        <Button Grid.Column="4" Classes="mini-btn" Margin="4,0" Content="+ Public Read" Command="{Binding AddPublicReadGrantCommand}" />
+        <Button Grid.Column="5" Classes="toolbar-btn-accent" Margin="4,0" Content="Save Grants" Command="{Binding SaveCustomGrantsCommand}" />
+        <Button Grid.Column="6" Classes="mini-btn" Content="↻" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh ACL" />
+      </Grid>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top"
+               Text="{Binding OwnerDisplay}"
+               FontSize="11"
+               Opacity="0.7"
+               Margin="8,4"
+               IsVisible="{Binding OwnerDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <ScrollViewer Padding="6">
+      <ItemsControl ItemsSource="{Binding Grants}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:EditableAclGrantRow">
+            <Grid ColumnDefinitions="120,180,*,140,Auto" ColumnSpacing="6" Margin="0,2">
+              <TextBlock Grid.Column="0" Text="{Binding GranteeType}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding GranteeDisplay}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBox Grid.Column="2" Classes="compact" Text="{Binding GranteeIdOrUri}" />
+              <ComboBox Grid.Column="3"
+                        ItemsSource="{Binding $parent[UserControl].((vm:PermissionsToolViewModel)DataContext).AclPermissions}"
+                        SelectedItem="{Binding Permission}"
+                        HorizontalAlignment="Stretch" />
+              <Button Grid.Column="4" Classes="mini-btn" Content="✕"
+                      Command="{Binding $parent[UserControl].((vm:PermissionsToolViewModel)DataContext).RemoveGrantCommand}"
+                      CommandParameter="{Binding}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

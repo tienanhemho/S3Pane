@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:avaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:vm="using:S3Desk.App.ViewModels"
+             x:Class="S3Desk.App.Views.Tools.ObjectPreviewView"
+             x:DataType="vm:ObjectPreviewToolViewModel">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding StatusBanner}"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1"
+                     IsIndeterminate="True"
+                     Width="70"
+                     Height="4"
+                     Margin="8,0"
+                     IsVisible="{Binding IsLoading}"
+                     VerticalAlignment="Center" />
+        <Button Grid.Column="2"
+                Classes="mini-btn"
+                Margin="4,0"
+                Content="📋 Copy Text"
+                Command="{Binding CopyPreviewTextCommand}" />
+        <Button Grid.Column="3"
+                Classes="mini-btn"
+                Content="Toggle Hex View"
+                Command="{Binding ToggleHexModeCommand}" />
+      </Grid>
+    </Border>
+
+    <Grid>
+      <avaloniaEdit:TextEditor Document="{Binding Document}"
+                               IsReadOnly="True"
+                               ShowLineNumbers="True"
+                               FontFamily="Cascadia Code, Consolas, Menlo, monospace"
+                               FontSize="12"
+                               IsVisible="{Binding ShowTextEditor}" />
+
+      <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto"
+                    IsVisible="{Binding ShowImagePreview}">
+        <Image Source="{Binding PreviewBitmap}"
+               Stretch="Uniform"
+               MaxHeight="600"
+               Margin="12" />
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

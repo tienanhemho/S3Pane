@@ -1,0 +1,174 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Desk.App.ViewModels"
+        xmlns:models="using:S3Desk.Core.Models"
+        x:Class="S3Desk.App.Views.Dialogs.SyncToolWindow"
+        x:DataType="vm:SyncToolViewModel"
+        Title="3-Way Folder &amp; Cross-Account Synchronization Tool"
+        Width="980"
+        Height="700"
+        MinWidth="820"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel Margin="16">
+    <!-- Top Endpoint Selection Cards -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,*" ColumnSpacing="10">
+      <!-- Source Card -->
+      <Border Grid.Column="0"
+              Padding="12"
+              CornerRadius="6"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="SOURCE" FontSize="11" FontWeight="Bold" Opacity="0.75" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding EndpointKinds}" SelectedItem="{Binding SourceKind}" Width="165" />
+          </Grid>
+
+          <!-- Local Source -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding IsSourceLocal}">
+            <TextBox Grid.Column="0" Text="{Binding SourceLocalPath}" PlaceholderText="C:\path\to\local\folder" />
+            <Button Grid.Column="1" Classes="toolbar-btn" Content="Browse..." Command="{Binding BrowseSourceFolderCommand}" />
+          </Grid>
+
+          <!-- S3 Source -->
+          <StackPanel Spacing="6" IsVisible="{Binding IsSourceS3}">
+            <ComboBox ItemsSource="{Binding ConnectedAccounts}" SelectedItem="{Binding SourceAccount}" HorizontalAlignment="Stretch" PlaceholderText="Select connected account">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:AccountProfile">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <ComboBox Grid.Column="0" ItemsSource="{Binding SourceBuckets}" SelectedItem="{Binding SourceBucket}" HorizontalAlignment="Stretch" PlaceholderText="Bucket" />
+              <TextBox Grid.Column="1" Text="{Binding SourcePrefix}" PlaceholderText="Optional prefix/folder/" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Swap Button -->
+      <Button Grid.Column="1"
+              Classes="toolbar-btn"
+              Content="⇄"
+              FontSize="16"
+              VerticalAlignment="Center"
+              ToolTip.Tip="Swap Source and Destination"
+              Command="{Binding SwapSidesCommand}" />
+
+      <!-- Destination Card -->
+      <Border Grid.Column="2"
+              Padding="12"
+              CornerRadius="6"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="DESTINATION" FontSize="11" FontWeight="Bold" Opacity="0.75" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding EndpointKinds}" SelectedItem="{Binding DestinationKind}" Width="165" />
+          </Grid>
+
+          <!-- Local Destination -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding IsDestinationLocal}">
+            <TextBox Grid.Column="0" Text="{Binding DestinationLocalPath}" PlaceholderText="C:\path\to\local\folder" />
+            <Button Grid.Column="1" Classes="toolbar-btn" Content="Browse..." Command="{Binding BrowseDestinationFolderCommand}" />
+          </Grid>
+
+          <!-- S3 Destination -->
+          <StackPanel Spacing="6" IsVisible="{Binding IsDestinationS3}">
+            <ComboBox ItemsSource="{Binding ConnectedAccounts}" SelectedItem="{Binding DestinationAccount}" HorizontalAlignment="Stretch" PlaceholderText="Select connected account">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:AccountProfile">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <ComboBox Grid.Column="0" ItemsSource="{Binding DestinationBuckets}" SelectedItem="{Binding DestinationBucket}" HorizontalAlignment="Stretch" PlaceholderText="Bucket" />
+              <TextBox Grid.Column="1" Text="{Binding DestinationPrefix}" PlaceholderText="Optional prefix/folder/" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Options & Filter Strip -->
+    <Border DockPanel.Dock="Top"
+            Margin="0,10,0,10"
+            Padding="10"
+            CornerRadius="6"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid ColumnDefinitions="Auto,Auto,*,*,Auto" ColumnSpacing="10">
+        <StackPanel Grid.Column="0" Spacing="3">
+          <TextBlock Text="Sync Mode" FontSize="11" Opacity="0.7" />
+          <ComboBox ItemsSource="{Binding SyncModes}" SelectedItem="{Binding SelectedSyncMode}" Width="170" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3">
+          <TextBlock Text="Comparison Mode" FontSize="11" Opacity="0.7" />
+          <ComboBox ItemsSource="{Binding CompareModes}" SelectedItem="{Binding SelectedCompareMode}" Width="175" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="3">
+          <TextBlock Text="Include Filters (glob or re:...)" FontSize="11" Opacity="0.7" />
+          <TextBox Text="{Binding IncludePatterns}" PlaceholderText="e.g. *.jpg;*.png" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Spacing="3">
+          <TextBlock Text="Exclude Filters" FontSize="11" Opacity="0.7" />
+          <TextBox Text="{Binding ExcludePatterns}" PlaceholderText="e.g. *.tmp;node_modules/*" />
+        </StackPanel>
+        <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
+          <Button Classes="toolbar-btn-accent"
+                  Content="🔍 Analyze (Dry-Run)"
+                  IsEnabled="{Binding !IsBusy}"
+                  Command="{Binding AnalyzeCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Footer Controls -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,12,0,0">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <ProgressBar IsIndeterminate="True" Width="70" Height="4" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </StackPanel>
+      <CheckBox Grid.Column="1" Content="Show Identical/Skipped" IsChecked="{Binding ShowSkipped}" Margin="12,0" VerticalAlignment="Center" />
+      <Button Grid.Column="2" Classes="toolbar-btn" Content="Close" Margin="0,0,8,0" IsCancel="True" Command="{Binding CloseCommand}" />
+      <Button Grid.Column="3" Classes="toolbar-btn-accent" Content="▶ Execute Selected Sync" IsEnabled="{Binding CanExecute}" Command="{Binding ExecuteSyncCommand}" />
+    </Grid>
+
+    <!-- Dry-Run Diff Preview Table -->
+    <Border CornerRadius="6"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="panel-header">
+          <Grid ColumnDefinitions="36,120,2*,90,90,*" Margin="4,0">
+            <TextBlock Grid.Column="0" Text="Run" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+            <TextBlock Grid.Column="1" Text="Action" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+            <TextBlock Grid.Column="2" Text="Relative Path" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+            <TextBlock Grid.Column="3" Text="Source Size" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+            <TextBlock Grid.Column="4" Text="Dest Size" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+            <TextBlock Grid.Column="5" Text="Reason" FontSize="11" FontWeight="Bold" Opacity="0.7" />
+          </Grid>
+        </Border>
+
+        <ListBox ItemsSource="{Binding DisplayedRows}" Padding="4">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SyncDiffRowViewModel">
+              <Grid ColumnDefinitions="36,120,2*,90,90,*" Margin="2,2">
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding !IsSkipped}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding ActionBadge}" Foreground="{Binding ActionBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding RelativePath}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="4,0" VerticalAlignment="Center" ToolTip.Tip="{Binding RelativePath}" />
+                <TextBlock Grid.Column="3" Text="{Binding SourceSizeDisplay}" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding DestSizeDisplay}" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding Reason}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </DockPanel>
+</Window>

@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Desk.App.ViewModels"
+        xmlns:models="using:S3Desk.Core.Models"
+        x:Class="S3Desk.App.Views.Dialogs.ExternalBucketDialogWindow"
+        x:DataType="vm:ExternalBucketDialogViewModel"
+        Title="Add External Bucket / Access Point (Ctrl+E)"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+  <StackPanel Margin="18" Spacing="12">
+    <TextBlock Text="Mount a bucket, Access Point ARN, or subfolder shared with you (works even without s3:ListAllMyBuckets permission)."
+               FontSize="12"
+               Opacity="0.8"
+               TextWrapping="Wrap" />
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Target Account" FontSize="12" FontWeight="SemiBold" />
+      <ComboBox ItemsSource="{Binding Accounts}"
+                SelectedItem="{Binding SelectedAccount}"
+                HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="models:AccountProfile">
+            <TextBlock Text="{Binding DisplayName}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Bucket Name / Access Point ARN (supports bucket/subfolder)" FontSize="12" FontWeight="SemiBold" />
+      <TextBox Text="{Binding BucketName}" PlaceholderText="e.g. partner-bucket or partner-bucket/shared-folder/" />
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Optional Initial Prefix" FontSize="12" FontWeight="SemiBold" />
+      <TextBox Text="{Binding Prefix}" PlaceholderText="e.g. exports/2026/" />
+    </StackPanel>
+
+    <CheckBox Content="Requester Pays Bucket (accept AWS request &amp; data transfer charges)"
+              IsChecked="{Binding IsRequesterPays}" />
+
+    <TextBlock Text="{Binding ErrorMessage}"
+               Foreground="#F87171"
+               FontSize="12"
+               IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+      <Button Classes="toolbar-btn" Content="Cancel" IsCancel="True" Command="{Binding CancelCommand}" />
+      <Button Classes="toolbar-btn-accent" Content="Add External Bucket" IsDefault="True" Command="{Binding ConfirmCommand}" />
+    </StackPanel>
+  </StackPanel>
+</Window>
