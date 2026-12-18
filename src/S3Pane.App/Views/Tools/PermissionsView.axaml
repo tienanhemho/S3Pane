@@ -19,7 +19,7 @@
                   SelectedItem="{Binding SelectedCannedAcl}"
                   Width="165"
                   Margin="4,0"
-                  IsEnabled="{Binding HasTarget}"
+                  IsEnabled="{Binding CanApplyCannedAcl}"
                   ToolTip.Tip="Quick Canned ACL preset (e.g. 'private', 'public-read'). Pick a preset and click 'Apply Canned ACL' to replace all grants immediately." />
         <Button Grid.Column="3"
                 Classes="mini-btn"

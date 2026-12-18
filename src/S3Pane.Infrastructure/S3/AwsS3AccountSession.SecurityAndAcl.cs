@@ -17,6 +17,12 @@ public sealed partial class AwsS3AccountSession
         string? versionId = null,
         CancellationToken ct = default)
     {
+        if (_objectAclNotImplemented)
+        {
+            throw new NotSupportedException(
+                $"Object ACLs are not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented — e.g. Garage / Cloudflare R2). Manage access via bucket/key permissions on the server.");
+        }
+
         var sw = Stopwatch.StartNew();
         try
         {
@@ -30,6 +36,20 @@ public sealed partial class AwsS3AccountSession
             var info = MapAcl(res.Owner, res.Grants);
             _logger.LogSuccess(Profile.Id, Profile.DisplayName, "GetObjectAcl", $"Loaded {info.Grants.Count} ACL grant(s).", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
             return info;
+        }
+        catch (AmazonS3Exception ex) when (IsNotImplementedError(ex))
+        {
+            _objectAclNotImplemented = true;
+            _logger.LogWarning(
+                Profile.Id,
+                Profile.DisplayName,
+                "GetObjectAcl",
+                $"Provider does not implement GetObjectAcl (HTTP {(int)ex.StatusCode}: {ex.Message}). Skipping further ACL probes for this session.",
+                bucket: bucketName,
+                key: key);
+            throw new NotSupportedException(
+                $"Object ACLs are not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented — e.g. Garage / Cloudflare R2). Manage access via bucket/key permissions on the server.",
+                ex);
         }
         catch (AmazonS3Exception ex)
         {
@@ -50,6 +70,12 @@ public sealed partial class AwsS3AccountSession
         string? versionId = null,
         CancellationToken ct = default)
     {
+        if (_objectAclNotImplemented)
+        {
+            throw new NotSupportedException(
+                $"Object ACLs are not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented — e.g. Garage / Cloudflare R2). Manage access via bucket/key permissions on the server.");
+        }
+
         var sw = Stopwatch.StartNew();
         try
         {
@@ -62,6 +88,20 @@ public sealed partial class AwsS3AccountSession
             }, ct);
 
             _logger.LogSuccess(Profile.Id, Profile.DisplayName, "PutObjectAcl", $"Applied canned ACL '{cannedAcl}'.", bucket: bucketName, key: key, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
+        }
+        catch (AmazonS3Exception ex) when (IsNotImplementedError(ex))
+        {
+            _objectAclNotImplemented = true;
+            _logger.LogWarning(
+                Profile.Id,
+                Profile.DisplayName,
+                "PutObjectAcl",
+                $"Provider does not implement PutObjectAcl (HTTP {(int)ex.StatusCode}: {ex.Message}).",
+                bucket: bucketName,
+                key: key);
+            throw new NotSupportedException(
+                $"Object ACLs are not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented — e.g. Garage / Cloudflare R2). Manage access via bucket/key permissions on the server.",
+                ex);
         }
         catch (AmazonS3Exception ex)
         {
@@ -82,6 +122,12 @@ public sealed partial class AwsS3AccountSession
         string? versionId = null,
         CancellationToken ct = default)
     {
+        if (_objectAclNotImplemented)
+        {
+            throw new NotSupportedException(
+                $"Object ACLs are not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented — e.g. Garage / Cloudflare R2). Manage access via bucket/key permissions on the server.");
+        }
+
         var sw = Stopwatch.StartNew();
         var normalizedVersionId = string.IsNullOrWhiteSpace(versionId) ? null : versionId;
         var equivalentCanned = S3PathHelper.DetectEquivalentCannedAcl(acl);

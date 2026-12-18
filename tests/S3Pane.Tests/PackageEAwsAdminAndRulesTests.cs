@@ -1,4 +1,6 @@
+using System.Net;
 using System.Security.Cryptography;
+using Amazon.S3;
 using S3Pane.Core.Models;
 using S3Pane.Core.Utilities;
 using S3Pane.Infrastructure.Aws;
@@ -172,5 +174,37 @@ public sealed class PackageEAwsAdminAndRulesTests
 
         var resolved = HeaderRulesEngine.ResolveForUpload(rules, "assets", "folder/data.myext");
         Assert.Equal("application/x-custom-s3pane", resolved.ContentType);
+    }
+
+    [Fact]
+    public void AwsS3AccountSession_DetectsGarageSignedRangeRejection_AndNotImplementedErrors()
+    {
+        var garageRangeErr = new AmazonS3Exception("Bad request: signed header `range` is not present")
+        {
+            StatusCode = HttpStatusCode.BadRequest
+        };
+        Assert.True(AwsS3AccountSession.IsRangeRequestRejectedError(garageRangeErr));
+
+        var invalidRangeErr = new AmazonS3Exception("Invalid range")
+        {
+            StatusCode = HttpStatusCode.BadRequest,
+            ErrorCode = "InvalidRange"
+        };
+        Assert.True(AwsS3AccountSession.IsRangeRequestRejectedError(invalidRangeErr));
+
+        var accessDeniedErr = new AmazonS3Exception("Access denied")
+        {
+            StatusCode = HttpStatusCode.Forbidden,
+            ErrorCode = "AccessDenied"
+        };
+        Assert.False(AwsS3AccountSession.IsRangeRequestRejectedError(accessDeniedErr));
+        Assert.False(AwsS3AccountSession.IsNotImplementedError(accessDeniedErr));
+
+        var garageAcl501 = new AmazonS3Exception("Unimplemented action: GetObjectAcl")
+        {
+            StatusCode = HttpStatusCode.NotImplemented,
+            ErrorCode = "NotImplemented"
+        };
+        Assert.True(AwsS3AccountSession.IsNotImplementedError(garageAcl501));
     }
 }

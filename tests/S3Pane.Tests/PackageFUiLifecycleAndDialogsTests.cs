@@ -225,6 +225,33 @@ public sealed class PackageFUiLifecycleAndDialogsTests
         Assert.False(S3PathHelper.IsKnownBinaryExtension("no-extension-file"));
     }
 
+    [Fact]
+    public void S3PathHelper_MakeSafeAlias_StripsVietnameseAndInternationalDiacriticsCleanly()
+    {
+        // Vietnamese (all vowels + tone marks + Đ/đ)
+        Assert.Equal("kho-anh-da-nang", S3PathHelper.MakeSafeAlias("Kho Ảnh Đà Nẵng"));
+        Assert.Equal("du-an-tieng-viet-dac-biet", S3PathHelper.MakeSafeAlias("Dự án Tiếng Việt Đặc Biệt"));
+        Assert.Equal("luu-tru-ho-so-2026", S3PathHelper.MakeSafeAlias("Lưu Trữ Hồ Sơ 2026"));
+
+        // Western / Central / Northern / Eastern European Latin & special ligatures
+        Assert.Equal("cafe-coeur-de-lyon", S3PathHelper.MakeSafeAlias("Café Cœur de Lyon"));
+        Assert.Equal("sao-paulo-producao", S3PathHelper.MakeSafeAlias("São Paulo Produção"));
+        Assert.Equal("munchen-strasse-gross", S3PathHelper.MakeSafeAlias("München Straße GROẞ"));
+        Assert.Equal("lodz-zolty-zrodlo", S3PathHelper.MakeSafeAlias("Łódź Żółty Źródło"));
+        Assert.Equal("arhus-oresund-aegir-thor", S3PathHelper.MakeSafeAlias("Århus Øresund Ægir Þór"));
+        Assert.Equal("istanbul-diyarbakir-s3", S3PathHelper.MakeSafeAlias("İstanbul Diyarbakır S3"));
+        Assert.Equal("prilis-zlutoucky-kun", S3PathHelper.MakeSafeAlias("Příliš žluťoučký kůň"));
+
+        // Full-width IME characters, Cyrillic, and Greek
+        Assert.Equal("s3-prod-01", S3PathHelper.MakeSafeAlias("Ｓ３　Ｐｒｏｄ　０１"));
+        Assert.Equal("prodakshn-obekt", S3PathHelper.MakeSafeAlias("Продакшн Объект"));
+        Assert.Equal("athina-cloud", S3PathHelper.MakeSafeAlias("Αθήνα Cloud"));
+
+        // Fallback when empty or symbols-only
+        Assert.Equal("account", S3PathHelper.MakeSafeAlias(""));
+        Assert.Equal("account", S3PathHelper.MakeSafeAlias("   ---   "));
+    }
+
     private static int CountOccurrences(string text, string pattern)
     {
         var count = 0;

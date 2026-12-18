@@ -20,6 +20,9 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
     private readonly AmazonS3Client _client;
     private readonly IActivityLogger _logger;
     private bool _disposed;
+    private volatile bool _skipRangeRequests;
+    private volatile bool _objectAclNotImplemented;
+    private volatile bool _objectVersionsNotImplemented;
 
     public AccountProfile Profile { get; }
     public AccountConnectionState State { get; private set; } = AccountConnectionState.Disconnected;
@@ -485,59 +488,41 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
 
         try
         {
-            // Single HTTP GET Range request (eliminates redundant HEAD round-trip before preview/lightbox!)
-            var req = new GetObjectRequest
+            if (_skipRangeRequests)
             {
-                BucketName = address.BucketName,
-                Key = address.Key,
-                VersionId = address.VersionId,
-                ByteRange = new ByteRange(0, clampedMax - 1),
-                RequestPayer = (requesterPays || Profile.DefaultRequesterPays) ? RequestPayer.Requester : null
-            };
-
-            using var res = await _client.GetObjectAsync(req, ct);
-            var contentType = res.Headers?.ContentType ?? S3PathHelper.GuessContentType(address.Key);
-
-            using var ms = new MemoryStream(Math.Min(clampedMax, 262_144));
-            var buffer = new byte[32_768];
-            var totalRead = 0;
-            while (totalRead < clampedMax)
-            {
-                var toRead = Math.Min(buffer.Length, clampedMax - totalRead);
-                var read = await res.ResponseStream.ReadAsync(buffer.AsMemory(0, toRead), ct);
-                if (read == 0)
-                {
-                    break;
-                }
-
-                ms.Write(buffer, 0, read);
-                totalRead += read;
+                return await ReadObjectSliceInternalAsync(address, clampedMax, requesterPays, useByteRange: false, sw, ct);
             }
 
-            var data = ms.ToArray();
-            var totalSize = ParseTotalLengthFromContentRange(res.ContentRange) ?? Math.Max(res.ContentLength, data.Length);
+            try
+            {
+                return await ReadObjectSliceInternalAsync(address, clampedMax, requesterPays, useByteRange: true, sw, ct);
+            }
+            catch (AmazonS3Exception ex) when (IsRangeRequestRejectedError(ex))
+            {
+                // Strict SigV4 backends (e.g. Garage) behind proxies/gateways that strip or alter the Range header
+                // reject Range GETs with HTTP 400 "signed header `range` is not present". Fall back to a bounded
+                // streaming GET without ByteRange so image/text/binary previews and Quick Look still work zero-disk.
+                _skipRangeRequests = true;
+                _logger.LogWarning(
+                    Profile.Id,
+                    Profile.DisplayName,
+                    "PreviewSlice",
+                    $"Range GET rejected (HTTP {(int)ex.StatusCode}: {ex.Message}); falling back to bounded streaming GET without Range header for this session.",
+                    bucket: address.BucketName,
+                    key: address.Key);
 
-            _logger.LogSuccess(
-                Profile.Id,
-                Profile.DisplayName,
-                "PreviewSlice",
-                $"Fetched preview slice ({S3PathHelper.FormatByteSize(data.Length)} of {S3PathHelper.FormatByteSize(totalSize)}).",
-                bucket: address.BucketName,
-                key: address.Key,
-                statusCode: (int)res.HttpStatusCode,
-                durationMs: sw.ElapsedMilliseconds);
-
-            return new ObjectPreviewSlice(
-                address,
-                contentType,
-                totalSize,
-                data,
-                IsTruncated: totalSize > data.Length);
+                return await ReadObjectSliceInternalAsync(address, clampedMax, requesterPays, useByteRange: false, sw, ct);
+            }
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             // 0-byte objects legitimately return HTTP 416 for Range: bytes=0-...
             return new ObjectPreviewSlice(address, S3PathHelper.GuessContentType(address.Key), 0, [], false);
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "PreviewSlice", ex.Message, bucket: address.BucketName, key: address.Key, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
         }
         catch (Exception ex)
         {
@@ -545,6 +530,84 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
             throw;
         }
     }
+
+    private async Task<ObjectPreviewSlice> ReadObjectSliceInternalAsync(
+        ObjectAddress address,
+        int clampedMax,
+        bool requesterPays,
+        bool useByteRange,
+        Stopwatch sw,
+        CancellationToken ct)
+    {
+        // Single HTTP GET request (with Range when supported, or bounded streaming GET when Range is rejected)
+        var req = new GetObjectRequest
+        {
+            BucketName = address.BucketName,
+            Key = address.Key,
+            VersionId = address.VersionId,
+            ByteRange = useByteRange ? new ByteRange(0, clampedMax - 1) : null,
+            RequestPayer = (requesterPays || Profile.DefaultRequesterPays) ? RequestPayer.Requester : null
+        };
+
+        using var res = await _client.GetObjectAsync(req, ct);
+        var contentType = res.Headers?.ContentType ?? S3PathHelper.GuessContentType(address.Key);
+
+        using var ms = new MemoryStream(Math.Min(clampedMax, 262_144));
+        var buffer = new byte[32_768];
+        var totalRead = 0;
+        while (totalRead < clampedMax)
+        {
+            var toRead = Math.Min(buffer.Length, clampedMax - totalRead);
+            var read = await res.ResponseStream.ReadAsync(buffer.AsMemory(0, toRead), ct);
+            if (read == 0)
+            {
+                break;
+            }
+
+            ms.Write(buffer, 0, read);
+            totalRead += read;
+        }
+
+        var data = ms.ToArray();
+        var totalSize = (useByteRange ? ParseTotalLengthFromContentRange(res.ContentRange) : null)
+                        ?? Math.Max(res.ContentLength, data.Length);
+
+        _logger.LogSuccess(
+            Profile.Id,
+            Profile.DisplayName,
+            "PreviewSlice",
+            useByteRange
+                ? $"Fetched preview slice ({S3PathHelper.FormatByteSize(data.Length)} of {S3PathHelper.FormatByteSize(totalSize)})."
+                : $"Fetched preview stream ({S3PathHelper.FormatByteSize(data.Length)} of {S3PathHelper.FormatByteSize(totalSize)}, without Range header).",
+            bucket: address.BucketName,
+            key: address.Key,
+            statusCode: (int)res.HttpStatusCode,
+            durationMs: sw.ElapsedMilliseconds);
+
+        return new ObjectPreviewSlice(
+            address,
+            contentType,
+            totalSize,
+            data,
+            IsTruncated: totalSize > data.Length);
+    }
+
+    public static bool IsRangeRequestRejectedError(AmazonS3Exception ex)
+    {
+        if (ex.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented))
+        {
+            return false;
+        }
+
+        var msg = ex.Message ?? string.Empty;
+        return msg.Contains("range", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ex.ErrorCode, "InvalidRange", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ex.ErrorCode, "NotImplemented", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsNotImplementedError(AmazonS3Exception ex) =>
+        ex.StatusCode == HttpStatusCode.NotImplemented ||
+        string.Equals(ex.ErrorCode, "NotImplemented", StringComparison.OrdinalIgnoreCase);
 
     private static long? ParseTotalLengthFromContentRange(string? contentRange)
     {
@@ -598,6 +661,11 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
         bool requesterPays = false,
         CancellationToken ct = default)
     {
+        if (_skipRangeRequests && startByte == 0)
+        {
+            return await OpenReadStreamWithoutRangeAsync(address, sseCustomerKeyBase64, requesterPays, ct);
+        }
+
         var req = new GetObjectRequest
         {
             BucketName = address.BucketName,
@@ -609,6 +677,46 @@ public sealed partial class AwsS3AccountSession : IS3AccountSession
 
         ApplySseCustomerKey(req, sseCustomerKeyBase64);
 
+        try
+        {
+            var response = await _client.GetObjectAsync(req, ct);
+            return new ResponseOwningStream(response);
+        }
+        catch (AmazonS3Exception ex) when (IsRangeRequestRejectedError(ex))
+        {
+            _skipRangeRequests = true;
+            _logger.LogWarning(
+                Profile.Id,
+                Profile.DisplayName,
+                "DownloadRange",
+                $"Range GET rejected (HTTP {(int)ex.StatusCode}: {ex.Message}); falling back to streaming GET without Range header for this session.",
+                bucket: address.BucketName,
+                key: address.Key);
+
+            if (startByte == 0)
+            {
+                return await OpenReadStreamWithoutRangeAsync(address, sseCustomerKeyBase64, requesterPays, ct);
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<Stream> OpenReadStreamWithoutRangeAsync(
+        ObjectAddress address,
+        string? sseCustomerKeyBase64,
+        bool requesterPays,
+        CancellationToken ct)
+    {
+        var req = new GetObjectRequest
+        {
+            BucketName = address.BucketName,
+            Key = address.Key,
+            VersionId = address.VersionId,
+            RequestPayer = (requesterPays || Profile.DefaultRequesterPays) ? RequestPayer.Requester : null
+        };
+
+        ApplySseCustomerKey(req, sseCustomerKeyBase64);
         var response = await _client.GetObjectAsync(req, ct);
         return new ResponseOwningStream(response);
     }

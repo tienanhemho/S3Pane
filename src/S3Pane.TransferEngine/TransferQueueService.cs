@@ -973,35 +973,53 @@ public sealed class TransferQueueService : ITransferQueueService
                 var chunkStartOffset = offset;
                 var endByte = Math.Min(totalBytes - 1, chunkStartOffset + chunkSize - 1);
 
-                offset = await ExecuteWithTransientRetryAsync(
-                    async attemptCt =>
-                    {
-                        // Rewind partial file cleanly to chunk start before each retry so no duplicate bytes can ever be written
-                        fs.SetLength(chunkStartOffset);
-                        fs.Seek(chunkStartOffset, SeekOrigin.Begin);
-                        var chunkCursor = chunkStartOffset;
-
-                        await using var rangeStream = activeSseCKey is not null
-                            ? await sourceSession.OpenReadRangeStreamWithSseCAsync(address, chunkStartOffset, endByte, activeSseCKey, ct: attemptCt)
-                            : await sourceSession.OpenReadRangeStreamAsync(address, chunkStartOffset, endByte, ct: attemptCt);
-
-                        int read;
-                        while ((read = await rangeStream.ReadAsync(buffer, attemptCt)) > 0)
+                try
+                {
+                    offset = await ExecuteWithTransientRetryAsync(
+                        async attemptCt =>
                         {
-                            await _throttler.WaitForBudgetAsync(read, attemptCt);
-                            await fs.WriteAsync(buffer.AsMemory(0, read), attemptCt);
-                            chunkCursor += read;
-                            progress.Report(chunkCursor);
-                        }
+                            // Rewind partial file cleanly to chunk start before each retry so no duplicate bytes can ever be written
+                            fs.SetLength(chunkStartOffset);
+                            fs.Seek(chunkStartOffset, SeekOrigin.Begin);
+                            var chunkCursor = chunkStartOffset;
 
-                        return chunkCursor;
-                    },
-                    req.SourceAccountId,
-                    req.SourceAccountName,
-                    $"DownloadRange[{chunkStartOffset}..{endByte}]",
-                    bucket,
-                    key,
-                    ct);
+                            await using var rangeStream = activeSseCKey is not null
+                                ? await sourceSession.OpenReadRangeStreamWithSseCAsync(address, chunkStartOffset, endByte, activeSseCKey, ct: attemptCt)
+                                : await sourceSession.OpenReadRangeStreamAsync(address, chunkStartOffset, endByte, ct: attemptCt);
+
+                            int read;
+                            while ((read = await rangeStream.ReadAsync(buffer, attemptCt)) > 0)
+                            {
+                                await _throttler.WaitForBudgetAsync(read, attemptCt);
+                                await fs.WriteAsync(buffer.AsMemory(0, read), attemptCt);
+                                chunkCursor += read;
+                                progress.Report(chunkCursor);
+                            }
+
+                            return chunkCursor;
+                        },
+                        req.SourceAccountId,
+                        req.SourceAccountName,
+                        $"DownloadRange[{chunkStartOffset}..{endByte}]",
+                        bucket,
+                        key,
+                        ct);
+                }
+                catch (Exception ex) when (chunkStartOffset > 0 && IsRangeRejectionException(ex))
+                {
+                    // Provider/proxy rejected HTTP Range resume (e.g. Garage "signed header `range` is not present");
+                    // rewind partial file to byte 0 so next iteration falls back to a full non-Range streaming GET.
+                    _logger.LogWarning(
+                        req.SourceAccountId,
+                        req.SourceAccountName,
+                        "ResumeDownload",
+                        $"HTTP Range resume rejected on '{key}' ({ex.Message}); restarting full download from byte 0.");
+                    offset = 0;
+                    fs.SetLength(0);
+                    fs.Seek(0, SeekOrigin.Begin);
+                    progress.Report(0);
+                    continue;
+                }
 
                 await fs.FlushAsync(ct);
                 managed.Snapshot = managed.Snapshot with { BytesTransferred = offset };
@@ -1285,6 +1303,30 @@ public sealed class TransferQueueService : ITransferQueueService
         var statusProp = ex.GetType().GetProperty("StatusCode");
         return statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode &&
                statusCode == System.Net.HttpStatusCode.BadRequest;
+    }
+
+    private static bool IsRangeRejectionException(Exception ex)
+    {
+        var type = ex.GetType();
+        var statusProp = type.GetProperty("StatusCode");
+        if (statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode &&
+            statusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented)
+        {
+            var msg = ex.Message ?? string.Empty;
+            if (msg.Contains("range", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var errorCodeProp = type.GetProperty("ErrorCode");
+            if (errorCodeProp?.GetValue(ex) is string errCode &&
+                errCode is "InvalidRange" or "NotImplemented")
+            {
+                return true;
+            }
+        }
+
+        return ex.InnerException is not null && IsRangeRejectionException(ex.InnerException);
     }
 
     private static bool IsServerSideCopyFallbackEligible(Exception ex)

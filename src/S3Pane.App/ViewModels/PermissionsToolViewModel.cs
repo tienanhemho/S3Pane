@@ -79,6 +79,9 @@ public sealed partial class PermissionsToolViewModel : Tool
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _hasTarget;
     [ObservableProperty] private bool _canSaveGrants;
+    [ObservableProperty] private bool _isAclSupported = true;
+
+    public bool CanApplyCannedAcl => HasTarget && IsAclSupported && !IsLoading;
 
     public PermissionsToolViewModel(IMultiAccountConnectionPool pool, IDialogService dialogs)
     {
@@ -92,9 +95,11 @@ public sealed partial class PermissionsToolViewModel : Tool
     partial void OnHasTargetChanged(bool value) => NotifyCommandStates();
     partial void OnIsLoadingChanged(bool value) => NotifyCommandStates();
     partial void OnCanSaveGrantsChanged(bool value) => NotifyCommandStates();
+    partial void OnIsAclSupportedChanged(bool value) => NotifyCommandStates();
 
     private void NotifyCommandStates()
     {
+        OnPropertyChanged(nameof(CanApplyCannedAcl));
         RefreshCommand.NotifyCanExecuteChanged();
         ApplyCannedAclCommand.NotifyCanExecuteChanged();
         AddPublicReadGrantCommand.NotifyCanExecuteChanged();
@@ -127,7 +132,7 @@ public sealed partial class PermissionsToolViewModel : Tool
     }
 
     private bool CanOperate => HasTarget && !IsLoading;
-    private bool CanSave => CanSaveGrants && HasTarget && !IsLoading;
+    private bool CanSave => CanSaveGrants && HasTarget && IsAclSupported && !IsLoading;
 
     [RelayCommand(CanExecute = nameof(CanOperate))]
     public async Task RefreshAsync()
@@ -139,6 +144,7 @@ public sealed partial class PermissionsToolViewModel : Tool
         OwnerDisplay = string.Empty;
         _lastAcl = null;
         CanSaveGrants = false;
+        IsAclSupported = true;
 
         var account = _currentAccount;
         var item = _currentItem;
@@ -194,6 +200,16 @@ public sealed partial class PermissionsToolViewModel : Tool
         {
             // Superseded
         }
+        catch (NotSupportedException ex)
+        {
+            if (ReferenceEquals(_loadCts, currentCts))
+            {
+                IsAclSupported = false;
+                CanSaveGrants = false;
+                _loadedTargetKey = $"{account.Id:D}|{item.BucketName}|{item.Key}|{item.ETag}";
+                StatusBanner = ex.Message;
+            }
+        }
         catch (Exception ex)
         {
             if (ReferenceEquals(_loadCts, currentCts))
@@ -211,7 +227,7 @@ public sealed partial class PermissionsToolViewModel : Tool
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanOperate))]
+    [RelayCommand(CanExecute = nameof(CanApplyCannedAcl))]
     private async Task ApplyCannedAclAsync()
     {
         var account = _currentAccount;

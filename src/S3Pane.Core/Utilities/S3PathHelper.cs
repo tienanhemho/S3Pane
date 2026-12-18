@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using S3Pane.Core.Models;
@@ -289,16 +290,139 @@ public static partial class S3PathHelper
         return false;
     }
 
-    public static string MakeSafeAlias(string displayName)
+    public static string MakeSafeAlias(string? displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
         {
             return "account";
         }
 
-        var lower = displayName.Trim().ToLowerInvariant();
-        var cleaned = AliasRegex().Replace(lower, "-").Trim('-');
+        var folded = FoldToAscii(displayName.Trim());
+        var cleaned = AliasRegex().Replace(folded, "-").Trim('-');
         return string.IsNullOrEmpty(cleaned) ? "account" : cleaned;
+    }
+
+    /// <summary>
+    /// Strips Unicode diacritics (Vietnamese, European/Latin-extended, Turkish, Nordic, Polish, etc.)
+    /// and transliterates non-decomposing Latin, Cyrillic, and Greek characters to lowercase ASCII.
+    /// </summary>
+    public static string FoldToAscii(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return string.Empty;
+        }
+
+        var normalized = input.Normalize(NormalizationForm.FormKD);
+        var sb = new StringBuilder(normalized.Length);
+
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            var lower = char.ToLowerInvariant(ch);
+            if (lower is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
+            {
+                sb.Append(lower);
+                continue;
+            }
+
+            var mapped = lower switch
+            {
+                // Latin-extended letters that do not decompose via FormKD
+                'đ' or 'ð' => "d",
+                'ł' => "l",
+                'ø' => "o",
+                'ß' or 'ẞ' => "ss",
+                'æ' => "ae",
+                'œ' => "oe",
+                'þ' => "th",
+                'ı' => "i",
+                'ħ' => "h",
+                'ŧ' => "t",
+                'ŋ' => "ng",
+                'ĸ' => "k",
+                'ſ' => "s",
+
+                // Cyrillic (after FormKD diacritic stripping: ё->е, й->и, ї->і, ў->у)
+                'а' => "a",
+                'б' => "b",
+                'в' => "v",
+                'г' or 'ґ' => "g",
+                'д' => "d",
+                'ђ' => "dj",
+                'е' or 'э' => "e",
+                'є' => "ye",
+                'ж' => "zh",
+                'з' => "z",
+                'и' or 'і' => "i",
+                'ј' => "j",
+                'к' => "k",
+                'л' => "l",
+                'љ' => "lj",
+                'м' => "m",
+                'н' => "n",
+                'њ' => "nj",
+                'о' => "o",
+                'п' => "p",
+                'р' => "r",
+                'с' => "s",
+                'т' => "t",
+                'ћ' => "c",
+                'у' => "u",
+                'ф' => "f",
+                'х' => "kh",
+                'ц' => "ts",
+                'ч' => "ch",
+                'џ' => "dz",
+                'ш' => "sh",
+                'щ' => "shch",
+                'ы' => "y",
+                'ю' => "yu",
+                'я' => "ya",
+                'ъ' or 'ь' => string.Empty,
+
+                // Greek (after FormKD accent stripping)
+                'α' => "a",
+                'β' => "b",
+                'γ' => "g",
+                'δ' => "d",
+                'ε' => "e",
+                'ζ' => "z",
+                'η' or 'ι' => "i",
+                'θ' => "th",
+                'κ' => "k",
+                'λ' => "l",
+                'μ' => "m",
+                'ν' => "n",
+                'ξ' => "x",
+                'ο' or 'ω' => "o",
+                'π' => "p",
+                'ρ' => "r",
+                'σ' or 'ς' => "s",
+                'τ' => "t",
+                'υ' => "y",
+                'φ' => "f",
+                'χ' => "ch",
+                'ψ' => "ps",
+
+                _ => null
+            };
+
+            if (mapped is not null)
+            {
+                sb.Append(mapped);
+            }
+            else
+            {
+                sb.Append(lower);
+            }
+        }
+
+        return sb.ToString();
     }
 
     public static string FormatHexDump(ReadOnlySpan<byte> bytes, int maxBytes = 4096)

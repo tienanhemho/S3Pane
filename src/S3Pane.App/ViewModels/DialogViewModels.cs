@@ -175,7 +175,9 @@ public sealed partial class AccountDialogViewModel : ObservableObject, IDisposab
         if (!_aliasManuallyEdited)
         {
             _suppressAliasManualFlag = true;
-            Alias = S3PathHelper.MakeSafeAlias(value);
+            Alias = string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : S3PathHelper.MakeSafeAlias(value);
             _suppressAliasManualFlag = false;
         }
     }

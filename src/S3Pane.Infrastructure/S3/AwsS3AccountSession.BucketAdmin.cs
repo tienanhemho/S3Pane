@@ -584,6 +584,12 @@ public sealed partial class AwsS3AccountSession
         int maxKeys = 1000,
         CancellationToken ct = default)
     {
+        if (_objectVersionsNotImplemented)
+        {
+            throw new NotSupportedException(
+                $"Object Versioning (ListObjectVersions) is not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented).");
+        }
+
         var sw = Stopwatch.StartNew();
         try
         {
@@ -613,6 +619,25 @@ public sealed partial class AwsS3AccountSession
 
             _logger.LogSuccess(Profile.Id, Profile.DisplayName, "ListObjectVersions", $"Loaded {list.Count} version entry(s).", bucket: bucketName, key: prefix, statusCode: (int)res.HttpStatusCode, durationMs: sw.ElapsedMilliseconds);
             return list;
+        }
+        catch (AmazonS3Exception ex) when (IsNotImplementedError(ex))
+        {
+            _objectVersionsNotImplemented = true;
+            _logger.LogWarning(
+                Profile.Id,
+                Profile.DisplayName,
+                "ListObjectVersions",
+                $"Provider does not implement ListObjectVersions (HTTP {(int)ex.StatusCode}: {ex.Message}). Skipping further version probes for this session.",
+                bucket: bucketName,
+                key: prefix);
+            throw new NotSupportedException(
+                $"Object Versioning (ListObjectVersions) is not supported by '{Profile.DisplayName}' (HTTP 501 NotImplemented).",
+                ex);
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(Profile.Id, Profile.DisplayName, "ListObjectVersions", ex.Message, bucket: bucketName, key: prefix, statusCode: (int)ex.StatusCode, durationMs: sw.ElapsedMilliseconds);
+            throw;
         }
         catch (Exception ex)
         {

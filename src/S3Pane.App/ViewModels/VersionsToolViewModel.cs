@@ -184,6 +184,14 @@ public sealed partial class VersionsToolViewModel : Tool
         {
             // Superseded
         }
+        catch (NotSupportedException ex)
+        {
+            if (ReferenceEquals(_loadCts, currentCts))
+            {
+                _loadedTargetKey = $"{account.Id:D}|{bucket}|{prefix}";
+                StatusBanner = ex.Message;
+            }
+        }
         catch (Exception ex)
         {
             if (ReferenceEquals(_loadCts, currentCts))
