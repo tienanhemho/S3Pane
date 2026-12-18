@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using S3Pane.Core.Abstractions;
 using S3Pane.Core.Models;
 
@@ -10,12 +11,6 @@ public static class AccountExportService
 {
     private const string FormatVersion = "S3PANE_ACCOUNTS_V1";
     private const int Pbkdf2Iterations = 310_000;
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
 
     public static string ExportEncrypted(
         IReadOnlyList<AccountProfile> accounts,
@@ -52,7 +47,7 @@ public static class AccountExportService
             acc.HiddenBuckets.ToList()
         )).ToList();
 
-        var plaintextJson = JsonSerializer.SerializeToUtf8Bytes(entries, JsonOptions);
+        var plaintextJson = JsonSerializer.SerializeToUtf8Bytes(entries, AccountBackupJsonContext.Default.ListExportedAccountRecord);
         var passwordBytes = Encoding.UTF8.GetBytes(exportPassword);
         var salt = RandomNumberGenerator.GetBytes(16);
         var nonce = RandomNumberGenerator.GetBytes(12);
@@ -75,7 +70,7 @@ public static class AccountExportService
                 Convert.ToBase64String(tag),
                 Convert.ToBase64String(cipher));
 
-            return JsonSerializer.Serialize(envelope, JsonOptions);
+            return JsonSerializer.Serialize(envelope, AccountBackupJsonContext.Default.EncryptedBackupEnvelope);
         }
         finally
         {
@@ -93,7 +88,7 @@ public static class AccountExportService
         ICredentialVault vault,
         string exportPassword)
     {
-        var envelope = JsonSerializer.Deserialize<EncryptedBackupEnvelope>(encryptedJsonContent, JsonOptions)
+        var envelope = JsonSerializer.Deserialize(encryptedJsonContent, AccountBackupJsonContext.Default.EncryptedBackupEnvelope)
                        ?? throw new CryptographicException("Invalid S3Pane account backup file.");
 
         if (!string.Equals(envelope.Format, FormatVersion, StringComparison.Ordinal))
@@ -116,7 +111,7 @@ public static class AccountExportService
             using var aes = new AesGcm(key, 16);
             aes.Decrypt(nonce, cipher, tag, plaintext, Encoding.ASCII.GetBytes(FormatVersion));
 
-            var records = JsonSerializer.Deserialize<List<ExportedAccountRecord>>(plaintext, JsonOptions) ?? [];
+            var records = JsonSerializer.Deserialize(plaintext, AccountBackupJsonContext.Default.ListExportedAccountRecord) ?? [];
             var imported = new List<AccountProfile>(records.Count);
 
             foreach (var r in records)
@@ -174,38 +169,45 @@ public static class AccountExportService
             }
         }
     }
-
-    private sealed record EncryptedBackupEnvelope(
-        string Format,
-        DateTimeOffset ExportedAtUtc,
-        string SaltBase64,
-        string NonceBase64,
-        string TagBase64,
-        string CiphertextBase64);
-
-    private sealed record ExportedExternalBucket(string BucketName, string Prefix, string DisplayLabel, bool IsRequesterPays);
-
-    private sealed record ExportedAccountRecord(
-        string DisplayName,
-        string Alias,
-        StorageProviderType ProviderType,
-        AccountAuthMode AuthMode,
-        string AccentColorHex,
-        string ServiceUrl,
-        string Region,
-        bool ForcePathStyle,
-        bool UseHttps,
-        string AccessKeyId,
-        string SecretAccessKey,
-        string SessionToken,
-        string AwsProfileName,
-        string RoleArn,
-        string ExternalId,
-        string SessionName,
-        string? MfaSerialNumber,
-        int MaxConcurrentTransfers,
-        bool AutoConnectOnStartup,
-        bool DefaultRequesterPays,
-        List<ExportedExternalBucket>? ExternalBuckets,
-        List<string>? HiddenBuckets = null);
 }
+
+internal sealed record EncryptedBackupEnvelope(
+    string Format,
+    DateTimeOffset ExportedAtUtc,
+    string SaltBase64,
+    string NonceBase64,
+    string TagBase64,
+    string CiphertextBase64);
+
+internal sealed record ExportedExternalBucket(string BucketName, string Prefix, string DisplayLabel, bool IsRequesterPays);
+
+internal sealed record ExportedAccountRecord(
+    string DisplayName,
+    string Alias,
+    StorageProviderType ProviderType,
+    AccountAuthMode AuthMode,
+    string AccentColorHex,
+    string ServiceUrl,
+    string Region,
+    bool ForcePathStyle,
+    bool UseHttps,
+    string AccessKeyId,
+    string SecretAccessKey,
+    string SessionToken,
+    string AwsProfileName,
+    string RoleArn,
+    string ExternalId,
+    string SessionName,
+    string? MfaSerialNumber,
+    int MaxConcurrentTransfers,
+    bool AutoConnectOnStartup,
+    bool DefaultRequesterPays,
+    List<ExportedExternalBucket>? ExternalBuckets,
+    List<string>? HiddenBuckets = null);
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    WriteIndented = true)]
+[JsonSerializable(typeof(EncryptedBackupEnvelope))]
+[JsonSerializable(typeof(List<ExportedAccountRecord>))]
+internal sealed partial class AccountBackupJsonContext : JsonSerializerContext;

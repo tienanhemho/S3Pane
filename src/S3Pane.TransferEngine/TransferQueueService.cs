@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using S3Pane.Core.Abstractions;
@@ -19,6 +21,7 @@ public sealed class TransferQueueService : ITransferQueueService
     private readonly ISettingsRepository? _settingsRepository;
     private readonly ICredentialVault? _vault;
     private readonly IActivityLogger _logger;
+    private readonly IS3ErrorClassifier? _errorClassifier;
 
     private readonly ConcurrentDictionary<Guid, ManagedJob> _jobs = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _accountLocks = new();
@@ -64,7 +67,8 @@ public sealed class TransferQueueService : ITransferQueueService
         IActivityLogger logger,
         ITransferRepository? repository = null,
         ISettingsRepository? settingsRepository = null,
-        ICredentialVault? vault = null)
+        ICredentialVault? vault = null,
+        IS3ErrorClassifier? errorClassifier = null)
     {
         _pool = pool;
         _streamCopier = streamCopier;
@@ -73,6 +77,7 @@ public sealed class TransferQueueService : ITransferQueueService
         _repository = repository;
         _settingsRepository = settingsRepository;
         _vault = vault;
+        _errorClassifier = errorClassifier;
 
         _dispatcherTask = Task.Run(DispatcherLoopAsync);
     }
@@ -1230,7 +1235,7 @@ public sealed class TransferQueueService : ITransferQueueService
             {
                 return await action(ct);
             }
-            catch (Exception ex) when (attempt < maxRetries && IsTransientTransferException(ex, ct))
+            catch (Exception ex) when (attempt < maxRetries && IsTransientTransferException(ex, ct, _errorClassifier))
             {
                 var expMs = baseDelayMs * (1 << attempt);
                 var jitterMs = Random.Shared.Next(0, Math.Max(10, baseDelayMs / 4));
@@ -1249,7 +1254,10 @@ public sealed class TransferQueueService : ITransferQueueService
         }
     }
 
-    public static bool IsTransientTransferException(Exception ex, CancellationToken callerToken)
+    public static bool IsTransientTransferException(
+        Exception ex,
+        CancellationToken callerToken,
+        IS3ErrorClassifier? errorClassifier = null)
     {
         if (callerToken.IsCancellationRequested)
         {
@@ -1276,41 +1284,31 @@ public sealed class TransferQueueService : ITransferQueueService
             return true;
         }
 
-        // Detect AWS SDK / S3-compatible throttling and 5xx responses without taking an AWSSDK dependency in TransferEngine
-        var type = ex.GetType();
-        var statusProp = type.GetProperty("StatusCode");
-        if (statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode)
+        if (TryExtractS3Metadata(ex, errorClassifier, out var meta))
         {
-            var code = (int)statusCode;
-            if (code is 408 or 429 or 500 or 502 or 503 or 504)
+            if (meta.StatusCode is HttpStatusCode statusCode &&
+                (int)statusCode is 408 or 429 or 500 or 502 or 503 or 504)
+            {
+                return true;
+            }
+
+            if (meta.ErrorCode is "SlowDown" or "ServiceUnavailable" or "InternalError" or "RequestTimeout" or "Throttling" or "ThrottlingException" or "ProvisionedThroughputExceededException")
             {
                 return true;
             }
         }
 
-        var errorCodeProp = type.GetProperty("ErrorCode");
-        if (errorCodeProp?.GetValue(ex) is string errCode &&
-            errCode is "SlowDown" or "ServiceUnavailable" or "InternalError" or "RequestTimeout" or "Throttling" or "ThrottlingException" or "ProvisionedThroughputExceededException")
-        {
-            return true;
-        }
-
-        return ex.InnerException is not null && IsTransientTransferException(ex.InnerException, callerToken);
+        return ex.InnerException is not null && IsTransientTransferException(ex.InnerException, callerToken, errorClassifier);
     }
 
-    private static bool IsHttpBadRequestException(Exception ex)
-    {
-        var statusProp = ex.GetType().GetProperty("StatusCode");
-        return statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode &&
-               statusCode == System.Net.HttpStatusCode.BadRequest;
-    }
+    private bool IsHttpBadRequestException(Exception ex) =>
+        TryExtractS3Metadata(ex, _errorClassifier, out var meta) &&
+        meta.StatusCode == HttpStatusCode.BadRequest;
 
-    private static bool IsRangeRejectionException(Exception ex)
+    private bool IsRangeRejectionException(Exception ex)
     {
-        var type = ex.GetType();
-        var statusProp = type.GetProperty("StatusCode");
-        if (statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode &&
-            statusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotImplemented)
+        if (TryExtractS3Metadata(ex, _errorClassifier, out var meta) &&
+            meta.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented)
         {
             var msg = ex.Message ?? string.Empty;
             if (msg.Contains("range", StringComparison.OrdinalIgnoreCase))
@@ -1318,9 +1316,7 @@ public sealed class TransferQueueService : ITransferQueueService
                 return true;
             }
 
-            var errorCodeProp = type.GetProperty("ErrorCode");
-            if (errorCodeProp?.GetValue(ex) is string errCode &&
-                errCode is "InvalidRange" or "NotImplemented")
+            if (meta.ErrorCode is "InvalidRange" or "NotImplemented")
             {
                 return true;
             }
@@ -1329,34 +1325,57 @@ public sealed class TransferQueueService : ITransferQueueService
         return ex.InnerException is not null && IsRangeRejectionException(ex.InnerException);
     }
 
-    private static bool IsServerSideCopyFallbackEligible(Exception ex)
+    private bool IsServerSideCopyFallbackEligible(Exception ex)
     {
         if (ex is OperationCanceledException)
         {
             return false;
         }
 
-        var type = ex.GetType();
-        var statusProp = type.GetProperty("StatusCode");
-        if (statusProp?.GetValue(ex) is System.Net.HttpStatusCode statusCode)
+        if (TryExtractS3Metadata(ex, _errorClassifier, out var meta))
         {
-            if (statusCode is System.Net.HttpStatusCode.BadRequest
-                or System.Net.HttpStatusCode.NotImplemented
-                or System.Net.HttpStatusCode.MovedPermanently
-                or System.Net.HttpStatusCode.RedirectKeepVerb)
+            if (meta.StatusCode is HttpStatusCode.BadRequest
+                or HttpStatusCode.NotImplemented
+                or HttpStatusCode.MovedPermanently
+                or HttpStatusCode.RedirectKeepVerb)
+            {
+                return true;
+            }
+
+            if (meta.ErrorCode is "InvalidArgument" or "NotImplemented" or "InvalidRequest" or "PermanentRedirect" or "IllegalLocationConstraintException")
             {
                 return true;
             }
         }
 
-        var errorCodeProp = type.GetProperty("ErrorCode");
-        if (errorCodeProp?.GetValue(ex) is string errCode &&
-            errCode is "InvalidArgument" or "NotImplemented" or "InvalidRequest" or "PermanentRedirect" or "IllegalLocationConstraintException")
+        return ex.InnerException is not null && IsServerSideCopyFallbackEligible(ex.InnerException);
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2075",
+        Justification = "Production DI injects zero-reflection AwsS3ErrorClassifier; reflection fallback is only used when unit tests construct TransferQueueService without DI.")]
+    private static bool TryExtractS3Metadata(
+        Exception ex,
+        IS3ErrorClassifier? errorClassifier,
+        out S3ExceptionMetadata metadata)
+    {
+        if (errorClassifier is not null && errorClassifier.TryClassify(ex, out metadata))
         {
             return true;
         }
 
-        return ex.InnerException is not null && IsServerSideCopyFallbackEligible(ex.InnerException);
+        var type = ex.GetType();
+        var statusCode = type.GetProperty("StatusCode")?.GetValue(ex) as HttpStatusCode?;
+        var errorCode = type.GetProperty("ErrorCode")?.GetValue(ex) as string;
+        if (statusCode.HasValue || !string.IsNullOrEmpty(errorCode))
+        {
+            metadata = new S3ExceptionMetadata(statusCode, errorCode);
+            return true;
+        }
+
+        metadata = default;
+        return false;
     }
 
     private IS3AccountSession RequireSession(Guid? accountId, string accountName)

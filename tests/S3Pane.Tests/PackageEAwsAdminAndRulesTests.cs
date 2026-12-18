@@ -1,11 +1,15 @@
 using System.Net;
 using System.Security.Cryptography;
 using Amazon.S3;
+using S3Pane.Core.Abstractions;
 using S3Pane.Core.Models;
 using S3Pane.Core.Utilities;
 using S3Pane.Infrastructure.Aws;
 using S3Pane.Infrastructure.Logging;
+using S3Pane.Infrastructure.Persistence;
 using S3Pane.Infrastructure.S3;
+using S3Pane.Infrastructure.Security;
+using S3Pane.TransferEngine;
 using Xunit;
 
 namespace S3Pane.Tests;
@@ -206,5 +210,146 @@ public sealed class PackageEAwsAdminAndRulesTests
             ErrorCode = "NotImplemented"
         };
         Assert.True(AwsS3AccountSession.IsNotImplementedError(garageAcl501));
+    }
+
+    [Fact]
+    public void AwsS3ErrorClassifier_ExtractsStatusAndErrorCodeWithoutReflection()
+    {
+        var classifier = new AwsS3ErrorClassifier();
+        var throttleEx = new AmazonS3Exception("Slow down")
+        {
+            StatusCode = HttpStatusCode.ServiceUnavailable,
+            ErrorCode = "SlowDown"
+        };
+
+        Assert.True(classifier.TryClassify(throttleEx, out var meta));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, meta.StatusCode);
+        Assert.Equal("SlowDown", meta.ErrorCode);
+        Assert.True(TransferQueueService.IsTransientTransferException(throttleEx, CancellationToken.None, classifier));
+
+        var deniedEx = new AmazonS3Exception("Denied")
+        {
+            StatusCode = HttpStatusCode.Forbidden,
+            ErrorCode = "AccessDenied"
+        };
+        Assert.False(TransferQueueService.IsTransientTransferException(deniedEx, CancellationToken.None, classifier));
+        Assert.False(classifier.TryClassify(new InvalidOperationException("plain"), out _));
+    }
+
+    [Fact]
+    public async Task SourceGeneratedJsonContexts_RoundTripSettingsTransfersAndEncryptedAccountBackups()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"s3pane-srcgen-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var dbPath = Path.Combine(tempDir, "s3pane.db");
+            var repo = new SqliteTransferAndSettingsRepository(dbPath);
+
+            var transferSettings = new TransferSettings
+            {
+                GlobalConcurrencyLimit = 12,
+                EnableBandwidthLimit = true,
+                MaxBandwidthKbps = 4096,
+                ProxyEnabled = true,
+                ProxyProtocol = ProxyProtocol.Socks5,
+                ProxyHost = "127.0.0.1",
+                ProxyPort = 1080,
+                ExcludePatterns = "*.tmp;.DS_Store"
+            };
+            await repo.SaveTransferSettingsAsync(transferSettings);
+            var loadedTransfer = await repo.LoadTransferSettingsAsync();
+            Assert.Equal(12, loadedTransfer.GlobalConcurrencyLimit);
+            Assert.Equal(ProxyProtocol.Socks5, loadedTransfer.ProxyProtocol);
+            Assert.Equal("*.tmp;.DS_Store", loadedTransfer.ExcludePatterns);
+
+            var headerRules = new HeaderRulesConfig
+            {
+                DefaultHeaders = [new DefaultHeaderRule { Pattern = "*.webp", HeaderName = "Cache-Control", HeaderValue = "public, max-age=31536000" }],
+                CustomMimeTypes = [new CustomMimeMapping(".avif", "image/avif")]
+            };
+            await repo.SaveHeaderRulesAsync(headerRules);
+            var loadedHeaders = await repo.LoadHeaderRulesAsync();
+            Assert.Single(loadedHeaders.DefaultHeaders);
+            Assert.Equal("image/avif", loadedHeaders.CustomMimeTypes[0].ContentType);
+
+            var secCfg = new SecurityAndEncryptionConfig
+            {
+                DefaultSseMode = ServerSideEncryptionMode.SseS3,
+                CompressionMode = ClientSideCompressionMode.Brotli,
+                ObjectLockAutoRules = [new ObjectLockAutoRule { Pattern = "*.pdf", RetentionDays = 90 }]
+            };
+            await repo.SaveSecurityConfigAsync(secCfg);
+            var loadedSec = await repo.LoadSecurityConfigAsync();
+            Assert.Equal(ServerSideEncryptionMode.SseS3, loadedSec.DefaultSseMode);
+            Assert.Equal(ClientSideCompressionMode.Brotli, loadedSec.CompressionMode);
+            Assert.Equal(90, loadedSec.ObjectLockAutoRules[0].RetentionDays);
+
+            var viewerCfg = new ViewerAndSecuritySettings
+            {
+                DefaultViewMode = BrowserViewMode.LargeGrid,
+                ThumbnailsRamOnly = true,
+                FileOpenPolicy = ExternalOpenPolicy.InAppOnly
+            };
+            await repo.SaveViewerSecuritySettingsAsync(viewerCfg);
+            var loadedViewer = await repo.LoadViewerSecuritySettingsAsync();
+            Assert.Equal(BrowserViewMode.LargeGrid, loadedViewer.DefaultViewMode);
+            Assert.True(loadedViewer.ThumbnailsRamOnly);
+            Assert.Equal(ExternalOpenPolicy.InAppOnly, loadedViewer.FileOpenPolicy);
+
+            var job = new TransferJobSnapshot
+            {
+                Id = Guid.NewGuid(),
+                Status = TransferStatus.Paused,
+                TotalBytes = 10_000,
+                BytesTransferred = 5_000,
+                UploadId = "up-123",
+                CompletedParts = [new UploadedPartInfo(1, "etag-1", 5_000, "00112233445566778899aabbccddeeff")],
+                Request = new TransferJobRequest
+                {
+                    Direction = TransferDirection.Upload,
+                    SourceLocalPath = "/tmp/a.bin",
+                    DestinationAccountId = Guid.NewGuid(),
+                    DestinationAccountName = "prod",
+                    DestinationBucket = "my-bucket",
+                    DestinationKey = "a.bin",
+                    TotalBytes = 10_000
+                }
+            };
+            await repo.SaveJobAsync(job);
+            var restoredJobs = await repo.GetActiveOrPausedJobsAsync();
+            Assert.Single(restoredJobs);
+            Assert.Equal("up-123", restoredJobs[0].UploadId);
+            Assert.Single(restoredJobs[0].CompletedParts);
+
+            // Encrypted account backup source-gen JSON round-trip
+            var vault = new CredentialVault(tempDir);
+            var account = new AccountProfile
+            {
+                DisplayName = "Kho Ảnh Đà Nẵng",
+                Alias = "kho-anh-da-nang",
+                ProviderType = StorageProviderType.CustomS3,
+                ServiceUrl = "https://s3.example.com",
+                Region = "garage",
+                AccessKeyId = "GK123456",
+                EncryptedSecretKey = vault.Protect("super-secret-value"),
+                HiddenBuckets = ["internal-logs"]
+            };
+
+            var encrypted = AccountExportService.ExportEncrypted([account], vault, "BackupPass123!");
+            var imported = AccountExportService.ImportEncrypted(encrypted, vault, "BackupPass123!");
+            Assert.Single(imported);
+            Assert.Equal("Kho Ảnh Đà Nẵng", imported[0].DisplayName);
+            Assert.Equal("super-secret-value", vault.Unprotect(imported[0].EncryptedSecretKey));
+            Assert.Contains("internal-logs", imported[0].HiddenBuckets);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

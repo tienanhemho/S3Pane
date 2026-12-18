@@ -13,12 +13,6 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
     private const string SecurityConfigKey = "security_config_v1";
     private const string ViewerSecuritySettingsKey = "viewer_security_settings_v1";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = false
-    };
-
     private readonly string _connectionString;
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private bool _initialized;
@@ -143,14 +137,14 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
 
         cmd.Parameters.AddWithValue("$id", snapshot.Id.ToString("D"));
         cmd.Parameters.AddWithValue("$status", (int)snapshot.Status);
-        cmd.Parameters.AddWithValue("$request_json", JsonSerializer.Serialize(snapshot.Request, JsonOptions));
+        cmd.Parameters.AddWithValue("$request_json", JsonSerializer.Serialize(snapshot.Request, S3PanePersistenceJsonContext.Default.TransferJobRequest));
         cmd.Parameters.AddWithValue("$total_bytes", snapshot.TotalBytes);
         cmd.Parameters.AddWithValue("$bytes_transferred", snapshot.BytesTransferred);
         cmd.Parameters.AddWithValue("$upload_id", (object?)snapshot.UploadId ?? DBNull.Value);
         cmd.Parameters.AddWithValue(
             "$completed_parts_json",
             snapshot.CompletedParts.Count > 0
-                ? JsonSerializer.Serialize(snapshot.CompletedParts, JsonOptions)
+                ? JsonSerializer.Serialize(snapshot.CompletedParts, S3PanePersistenceJsonContext.Default.IReadOnlyListUploadedPartInfo)
                 : DBNull.Value);
         cmd.Parameters.AddWithValue("$integrity_status", (object?)snapshot.IntegrityStatus ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$error_message", (object?)snapshot.ErrorMessage ?? DBNull.Value);
@@ -180,7 +174,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
         while (await reader.ReadAsync(ct))
         {
             var reqJson = reader.GetString(2);
-            var req = JsonSerializer.Deserialize<TransferJobRequest>(reqJson, JsonOptions);
+            var req = JsonSerializer.Deserialize(reqJson, S3PanePersistenceJsonContext.Default.TransferJobRequest);
             if (req is null)
             {
                 continue;
@@ -196,7 +190,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
             if (!reader.IsDBNull(6))
             {
                 var partsJson = reader.GetString(6);
-                parts = JsonSerializer.Deserialize<List<UploadedPartInfo>>(partsJson, JsonOptions) ?? [];
+                parts = JsonSerializer.Deserialize(partsJson, S3PanePersistenceJsonContext.Default.ListUploadedPartInfo) ?? [];
             }
 
             list.Add(new TransferJobSnapshot
@@ -256,7 +250,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
 
         try
         {
-            return JsonSerializer.Deserialize<TransferSettings>(raw, JsonOptions) ?? new TransferSettings();
+            return JsonSerializer.Deserialize(raw, S3PanePersistenceJsonContext.Default.TransferSettings) ?? new TransferSettings();
         }
         catch
         {
@@ -276,7 +270,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         cmd.Parameters.AddWithValue("$key", TransferSettingsKey);
-        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(settings, JsonOptions));
+        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(settings, S3PanePersistenceJsonContext.Default.TransferSettings));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -297,7 +291,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
 
         try
         {
-            return JsonSerializer.Deserialize<HeaderRulesConfig>(raw, JsonOptions) ?? new HeaderRulesConfig();
+            return JsonSerializer.Deserialize(raw, S3PanePersistenceJsonContext.Default.HeaderRulesConfig) ?? new HeaderRulesConfig();
         }
         catch
         {
@@ -317,7 +311,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         cmd.Parameters.AddWithValue("$key", HeaderRulesKey);
-        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(config, JsonOptions));
+        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(config, S3PanePersistenceJsonContext.Default.HeaderRulesConfig));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -338,7 +332,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
 
         try
         {
-            return JsonSerializer.Deserialize<SecurityAndEncryptionConfig>(raw, JsonOptions) ?? new SecurityAndEncryptionConfig();
+            return JsonSerializer.Deserialize(raw, S3PanePersistenceJsonContext.Default.SecurityAndEncryptionConfig) ?? new SecurityAndEncryptionConfig();
         }
         catch
         {
@@ -358,7 +352,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         cmd.Parameters.AddWithValue("$key", SecurityConfigKey);
-        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(config, JsonOptions));
+        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(config, S3PanePersistenceJsonContext.Default.SecurityAndEncryptionConfig));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -379,7 +373,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
 
         try
         {
-            return JsonSerializer.Deserialize<ViewerAndSecuritySettings>(raw, JsonOptions) ?? new ViewerAndSecuritySettings();
+            return JsonSerializer.Deserialize(raw, S3PanePersistenceJsonContext.Default.ViewerAndSecuritySettings) ?? new ViewerAndSecuritySettings();
         }
         catch
         {
@@ -399,7 +393,7 @@ public sealed class SqliteTransferAndSettingsRepository : ITransferRepository, I
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
         cmd.Parameters.AddWithValue("$key", ViewerSecuritySettingsKey);
-        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(settings, JsonOptions));
+        cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(settings, S3PanePersistenceJsonContext.Default.ViewerAndSecuritySettings));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }

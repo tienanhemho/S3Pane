@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,6 +7,7 @@ using S3Pane.Core.Utilities;
 
 namespace S3Pane.App.ViewModels;
 
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
 public sealed partial class ObjectRowViewModel : ObservableObject
 {
     private static readonly IBrush SelectedCardBg = new SolidColorBrush(Color.Parse("#2D3B54"));

@@ -127,20 +127,28 @@ dotnet test S3Pane.sln -c Release --no-build
 dotnet run --project src/S3Pane.App
 ```
 
-### Publish Installers & Self-Contained Portable Builds
-No .NET runtime installation required on the target machine:
+### Publish Installers & Portable Builds (Standalone & Lite)
+Two editions are produced for every release:
+- **Standalone (Self-Contained, Partial IL-Trimmed, ~55–68 MB installed):** Bundles .NET 10 runtime in compressed single-file executables (`S3Pane` + `s3pane-cli`) with loose native libraries — zero prerequisites required and zero `%TEMP%` extraction.
+- **Lite (Framework-Dependent, ~28 MB installed):** Requires [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) on the machine — ultra-compact footprint.
 
 ```powershell
-# Windows (win-x64 portable .zip + Inno Setup installer S3Pane-Setup-win-x64.exe)
-.\scripts\publish-windows.ps1 -Installer
+# Windows Standalone (Trimmed, win-x64 portable .zip + S3Pane-Setup-win-x64.exe)
+.\scripts\publish-windows.ps1 -Trimmed -Installer
+
+# Windows Lite (requires .NET 10 — portable .zip + S3Pane-Setup-win-x64-lite.exe)
+.\scripts\publish-windows.ps1 -FrameworkDependent -Installer
 
 # Windows portable .zip only (no Inno Setup required)
-.\scripts\publish-windows.ps1
+.\scripts\publish-windows.ps1 -Trimmed
 ```
 
 ```bash
-# Linux & macOS (linux-x64, osx-arm64, osx-x64 tar.gz archives)
-./scripts/publish-crossplatform.sh Release
+# Linux & macOS Standalone (linux-x64, osx-arm64, osx-x64 tar.gz)
+./scripts/publish-crossplatform.sh Release standalone
+
+# Linux & macOS Lite (requires .NET 10)
+./scripts/publish-crossplatform.sh Release lite
 ```
 
 ---

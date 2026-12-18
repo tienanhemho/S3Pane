@@ -30,6 +30,7 @@ public static class InfrastructureServiceCollectionExtensions
             new SecureTempFileManager(sp.GetRequiredService<IActivityLogger>(), appDataDirectory));
         services.AddSingleton<IThumbnailDiskStore>(_ => new ThumbnailDiskStore(appDataDirectory));
         services.AddSingleton<ICliTerminalLauncher>(_ => new CliTerminalLauncher(appDataDirectory: appDataDirectory));
+        services.AddSingleton<IS3ErrorClassifier, AwsS3ErrorClassifier>();
         services.AddSingleton<S3Pane.Core.Utilities.SharedObjectCache>();
         return services;
     }

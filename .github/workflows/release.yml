@@ -62,35 +62,75 @@ jobs:
         shell: pwsh
         run: choco install innosetup -y --no-progress
 
-      - name: Publish Windows portable package & Setup installer
+      - name: Publish Windows Standalone (Trimmed) & Lite packages + Setup installers
         if: runner.os == 'Windows'
         shell: pwsh
-        run: .\scripts\publish-windows.ps1 -Runtime ${{ matrix.rid }} -Configuration Release -Version "${{ steps.version.outputs.value }}" -Installer
+        run: |
+          .\scripts\publish-windows.ps1 -Runtime ${{ matrix.rid }} -Configuration Release -Version "${{ steps.version.outputs.value }}" -Trimmed -Installer
+          .\scripts\publish-windows.ps1 -Runtime ${{ matrix.rid }} -Configuration Release -Version "${{ steps.version.outputs.value }}" -FrameworkDependent -Installer
 
-      - name: Publish Linux/macOS portable package
+          Write-Host "==> Smoke-testing trimmed & lite Windows CLI binaries..." -ForegroundColor Cyan
+          .\artifacts\S3Pane-${{ matrix.rid }}\s3pane-cli.exe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Trimmed s3pane-cli smoke test failed." }
+          .\artifacts\S3Pane-${{ matrix.rid }}-lite\s3pane-cli.exe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Lite s3pane-cli smoke test failed." }
+
+      - name: Publish Linux/macOS Standalone (Trimmed) & Lite portable packages
         if: runner.os != 'Windows'
         shell: bash
         run: |
+          # Standalone (self-contained, TrimMode=partial, compressed single-file managed + loose native libs)
           OUT_DIR="artifacts/S3Pane-${{ matrix.rid }}"
           mkdir -p "$OUT_DIR"
-          dotnet publish src/S3Pane.App/S3Pane.App.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
-          dotnet publish src/S3Pane.Cli/S3Pane.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
+          dotnet publish src/S3Pane.App/S3Pane.App.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:PublishTrimmed=true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:SatelliteResourceLanguages=en -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
+          dotnet publish src/S3Pane.Cli/S3Pane.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${{ steps.version.outputs.value }}" -p:PublishTrimmed=true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:SatelliteResourceLanguages=en -p:DebugType=None -p:DebugSymbols=false -o "$OUT_DIR"
+          find "$OUT_DIR" -type f -name '*.pdb' -delete
           chmod +x "$OUT_DIR/S3Pane" "$OUT_DIR/s3pane-cli"
+          if [[ "${{ matrix.rid }}" == "linux-x64" ]]; then
+            "$OUT_DIR/s3pane-cli" --help >/dev/null
+          fi
           tar -czf "artifacts/S3Pane-${{ matrix.rid }}.tar.gz" -C "$OUT_DIR" .
 
-      - name: Upload portable archive artifact
+          # Lite (framework-dependent, requires .NET 10 runtime)
+          LITE_DIR="artifacts/S3Pane-${{ matrix.rid }}-lite"
+          mkdir -p "$LITE_DIR"
+          dotnet publish src/S3Pane.App/S3Pane.App.csproj -c Release -r ${{ matrix.rid }} --self-contained false -p:Version="${{ steps.version.outputs.value }}" -p:PublishSingleFile=false -p:SatelliteResourceLanguages=en -p:DebugType=None -p:DebugSymbols=false -o "$LITE_DIR"
+          dotnet publish src/S3Pane.Cli/S3Pane.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained false -p:Version="${{ steps.version.outputs.value }}" -p:PublishSingleFile=false -p:SatelliteResourceLanguages=en -p:DebugType=None -p:DebugSymbols=false -o "$LITE_DIR"
+          find "$LITE_DIR" -type f -name '*.pdb' -delete
+          chmod +x "$LITE_DIR/S3Pane" "$LITE_DIR/s3pane-cli"
+          if [[ "${{ matrix.rid }}" == "linux-x64" ]]; then
+            "$LITE_DIR/s3pane-cli" --help >/dev/null
+          fi
+          tar -czf "artifacts/S3Pane-${{ matrix.rid }}-lite.tar.gz" -C "$LITE_DIR" .
+
+      - name: Upload Standalone portable archive artifact
         uses: actions/upload-artifact@v7
         with:
           name: S3Pane-${{ matrix.rid }}
           path: artifacts/S3Pane-${{ matrix.rid }}.${{ matrix.ext }}
           if-no-files-found: error
 
-      - name: Upload Windows Setup installer artifact
+      - name: Upload Lite portable archive artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: S3Pane-${{ matrix.rid }}-lite
+          path: artifacts/S3Pane-${{ matrix.rid }}-lite.${{ matrix.ext }}
+          if-no-files-found: error
+
+      - name: Upload Windows Standalone Setup installer artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
           name: S3Pane-Setup-${{ matrix.rid }}
           path: artifacts/S3Pane-Setup-${{ matrix.rid }}.exe
+          if-no-files-found: error
+
+      - name: Upload Windows Lite Setup installer artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: S3Pane-Setup-${{ matrix.rid }}-lite
+          path: artifacts/S3Pane-Setup-${{ matrix.rid }}-lite.exe
           if-no-files-found: error
 
   github-release:

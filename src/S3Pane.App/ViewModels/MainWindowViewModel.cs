@@ -153,6 +153,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
 
             SyncBucketFocusIndicators();
+            if (!EnumerateOpenBrowserTabs().Any())
+            {
+                ScheduleBackgroundMemoryTrim(delayMs: 300);
+            }
         };
 
         DockFactory.VersionsInspector.OnVersionMutated = (accountId, bucketName, key) =>
@@ -412,6 +416,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         UpdateConnectedSummary();
+        ScheduleBackgroundMemoryTrim(delayMs: 1500);
+    }
+
+    private static void ScheduleBackgroundMemoryTrim(int delayMs)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs);
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: false, compacting: true);
+            }
+            catch
+            {
+                // Best-effort memory trim
+            }
+        });
     }
 
     private void WireExplorerCallbacks()
