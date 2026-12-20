@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Pane.App.ViewModels"
+        x:Class="S3Pane.App.Views.Dialogs.StorageClassAndGlacierWindow"
+        x:DataType="vm:StorageClassAndGlacierViewModel"
+        Title="Storage Class &amp; Glacier Restore Wizard"
+        Width="560"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+  <StackPanel Margin="18" Spacing="14">
+    <TextBlock Text="{Binding HeaderSummary}" FontSize="13" FontWeight="SemiBold" />
+
+    <!-- Section 1: Bulk Change Storage Class -->
+    <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Change Storage Class (Single or Batch)" FontWeight="SemiBold" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <ComboBox Grid.Column="0" ItemsSource="{Binding StorageClasses}" SelectedItem="{Binding TargetStorageClass}" HorizontalAlignment="Stretch" />
+          <Button Grid.Column="1" Classes="toolbar-btn-accent" Content="Apply Storage Class" IsEnabled="{Binding !IsBusy}" Command="{Binding ApplyStorageClassCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Section 2: Glacier / Deep Archive Restore Wizard -->
+    <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="Amazon S3 Glacier / Deep Archive Restore Wizard" FontWeight="SemiBold" />
+        <TextBlock Text="Initiate temporary restore for archived objects. Expedited (1–5 min), Standard (3–5 hrs), Bulk (5–12 hrs)."
+                   FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,130,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="3">
+            <TextBlock Text="Retrieval Tier" FontSize="11" Opacity="0.75" />
+            <ComboBox ItemsSource="{Binding RestoreTiers}" SelectedItem="{Binding SelectedTier}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="3">
+            <TextBlock Text="Keep Restored (Days)" FontSize="11" Opacity="0.75" />
+            <NumericUpDown Minimum="1" Maximum="365" Value="{Binding RestoreDays}" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="toolbar-btn-accent" Content="❄ Start Restore" VerticalAlignment="Bottom" IsEnabled="{Binding !IsBusy}" Command="{Binding InitiateGlacierRestoreCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="*,Auto">
+      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,12,0">
+        <ProgressBar Grid.Column="0" IsIndeterminate="True" Width="60" Height="4" Margin="0,0,8,0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+      <Button Grid.Column="1" Classes="toolbar-btn" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
+    </Grid>
+  </StackPanel>
+</Window>

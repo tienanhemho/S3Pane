@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:S3Pane.App.ViewModels"
+             x:Class="S3Pane.App.Views.Tools.PermissionsView"
+             x:DataType="vm:PermissionsToolViewModel">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel-header">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding StatusBanner}"
+                   ToolTip.Tip="{Binding StatusBanner}"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="55" Height="4" Margin="6,0" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="2"
+                  ItemsSource="{Binding CannedAcls}"
+                  SelectedItem="{Binding SelectedCannedAcl}"
+                  Width="165"
+                  Margin="4,0"
+                  IsEnabled="{Binding CanApplyCannedAcl}"
+                  ToolTip.Tip="Quick Canned ACL preset (e.g. 'private', 'public-read'). Pick a preset and click 'Apply Canned ACL' to replace all grants immediately." />
+        <Button Grid.Column="3"
+                Classes="mini-btn"
+                Margin="4,0"
+                Content="Apply Canned ACL"
+                Command="{Binding ApplyCannedAclCommand}"
+                ToolTip.Tip="Apply the selected Canned ACL preset immediately (replaces current grants)" />
+        <Border Grid.Column="4"
+                Width="1"
+                Height="16"
+                Background="{DynamicResource S3BorderSubtleBrush}"
+                Margin="6,0"
+                VerticalAlignment="Center" />
+        <Button Grid.Column="5"
+                Classes="mini-btn"
+                Margin="4,0"
+                Content="+ Public Read"
+                Command="{Binding AddPublicReadGrantCommand}"
+                ToolTip.Tip="Add an Everyone (Public) READ grant to the list below (click 'Save Grants' to apply)" />
+        <Button Grid.Column="6"
+                Classes="toolbar-btn-accent"
+                Margin="4,0"
+                Content="Save Grants"
+                Command="{Binding SaveCustomGrantsCommand}"
+                ToolTip.Tip="Save the edited grant list below to S3 (automatically uses the equivalent Canned ACL if the provider rejects XML ACL bodies)" />
+        <Button Grid.Column="7" Classes="mini-btn" Content="↻" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh ACL" />
+      </Grid>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top"
+               Text="{Binding OwnerDisplay}"
+               ToolTip.Tip="{Binding OwnerDisplay}"
+               TextTrimming="CharacterEllipsis"
+               FontSize="11"
+               Opacity="0.7"
+               Margin="8,4"
+               IsVisible="{Binding OwnerDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <ScrollViewer Padding="6"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Grants}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:EditableAclGrantRow">
+            <Grid ColumnDefinitions="110,170,*,168,Auto" ColumnSpacing="6" Margin="0,2">
+              <TextBlock Grid.Column="0" Text="{Binding GranteeType}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding GranteeDisplay}" ToolTip.Tip="{Binding GranteeDisplay}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBox Grid.Column="2" Classes="compact" Text="{Binding GranteeIdOrUri}" />
+              <ComboBox Grid.Column="3"
+                        ItemsSource="{Binding AvailablePermissions}"
+                        SelectedItem="{Binding Permission}"
+                        HorizontalAlignment="Stretch" />
+              <Button Grid.Column="4" Classes="mini-btn" Content="✕"
+                      ToolTip.Tip="Remove this grant row (click 'Save Grants' to apply)"
+                      Command="{Binding RemoveCommand}"
+                      CommandParameter="{Binding}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

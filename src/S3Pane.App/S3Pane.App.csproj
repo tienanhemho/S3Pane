@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>S3Pane.App</RootNamespace>
+    <AssemblyName>S3Pane</AssemblyName>
+    <ApplicationIcon>Assets\S3Pane.ico</ApplicationIcon>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <TrimMode>partial</TrimMode>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <!-- Preserve Avalonia XAML, themes, Dock, TreeDataGrid, and AvaloniaEdit internals under partial trimming -->
+    <TrimmerRootAssembly Include="S3Pane" />
+    <TrimmerRootAssembly Include="Avalonia.Themes.Fluent" />
+    <TrimmerRootAssembly Include="AvaloniaEdit" />
+    <TrimmerRootAssembly Include="Avalonia.Controls.TreeDataGrid" />
+    <TrimmerRootAssembly Include="Dock.Avalonia" />
+    <TrimmerRootAssembly Include="Dock.Avalonia.Themes.Fluent" />
+    <TrimmerRootAssembly Include="Dock.Model" />
+    <TrimmerRootAssembly Include="Dock.Model.Mvvm" />
+    <TrimmerRootAssembly Include="Dock.Controls.DeferredContentControl" />
+    <TrimmerRootAssembly Include="Dock.Controls.ProportionalStackPanel" />
+    <TrimmerRootAssembly Include="Dock.Controls.Recycling" />
+    <TrimmerRootAssembly Include="Dock.MarkupExtension" />
+    <TrimmerRootAssembly Include="Dock.Settings" />
+
+    <!-- Preserve AWS SDK v4 runtime config, credential chain, and XML marshallers -->
+    <TrimmerRootAssembly Include="AWSSDK.Core" />
+    <TrimmerRootAssembly Include="AWSSDK.S3" />
+    <TrimmerRootAssembly Include="AWSSDK.CloudFront" />
+    <TrimmerRootAssembly Include="AWSSDK.IdentityManagement" />
+    <TrimmerRootAssembly Include="AWSSDK.SecurityToken" />
+
+    <!-- Preserve SQLitePCLRaw native provider bootstrapper -->
+    <TrimmerRootAssembly Include="SQLitePCLRaw.batteries_v2" />
+    <TrimmerRootAssembly Include="SQLitePCLRaw.provider.e_sqlite3" />
+  </ItemGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\S3Pane.Core\S3Pane.Core.csproj" />
+    <ProjectReference Include="..\S3Pane.Infrastructure\S3Pane.Infrastructure.csproj" />
+    <ProjectReference Include="..\S3Pane.TransferEngine\S3Pane.TransferEngine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <PackageReference Include="TreeDataGrid.Avalonia" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

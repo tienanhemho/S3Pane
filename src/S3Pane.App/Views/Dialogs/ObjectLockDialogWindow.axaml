@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:S3Pane.App.ViewModels"
+        x:Class="S3Pane.App.Views.Dialogs.ObjectLockDialogWindow"
+        x:DataType="vm:ObjectLockDialogViewModel"
+        Title="{Binding HeaderTitle}"
+        Width="760"
+        Height="600"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+      <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,12,0">
+        <ProgressBar Grid.Column="0" IsIndeterminate="True" Width="60" Height="4" Margin="0,0,8,0" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </Grid>
+      <Button Grid.Column="1" Classes="toolbar-btn" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
+    </Grid>
+
+    <TabControl>
+      <!-- Tab 1: Object & Bucket WORM Retention & Legal Hold -->
+      <TabItem Header="Retention &amp; Legal Hold">
+        <ScrollViewer Margin="8">
+          <StackPanel Spacing="12">
+            <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Selected Object(s) Lock Status" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding CurrentObjectLockSummary}" FontSize="12" Foreground="#60A5FA" TextWrapping="Wrap" />
+
+                <StackPanel Spacing="10" IsEnabled="{Binding HasSelectedObjects}">
+                  <Grid ColumnDefinitions="160,130,*,Auto" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <TextBlock Text="Retention Mode" FontSize="11" Opacity="0.7" />
+                      <ComboBox ItemsSource="{Binding RetentionModes}" SelectedItem="{Binding ObjectMode}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="Retain Days" FontSize="11" Opacity="0.7" />
+                      <NumericUpDown Minimum="1" Maximum="36500" Value="{Binding ObjectRetainDays}" />
+                    </StackPanel>
+                    <CheckBox Grid.Column="2" Content="Bypass Governance" IsChecked="{Binding BypassGovernance}" VerticalAlignment="Bottom" />
+                    <Button Grid.Column="3" Classes="toolbar-btn-accent" Content="Apply Retention" VerticalAlignment="Bottom" Command="{Binding ApplyObjectRetentionCommand}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <CheckBox Grid.Column="0" Content="Enable Legal Hold (prevents deletion indefinitely regardless of retention date)" IsChecked="{Binding LegalHoldEnabled}" />
+                    <Button Grid.Column="1" Classes="toolbar-btn-accent" Content="Apply Legal Hold" Command="{Binding ApplyLegalHoldCommand}" />
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Bucket Default Object Lock Retention" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="180,150,Auto" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="Default Mode" FontSize="11" Opacity="0.7" />
+                    <ComboBox ItemsSource="{Binding RetentionModes}" SelectedItem="{Binding BucketDefaultMode}" HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="Default Retention Days" FontSize="11" Opacity="0.7" />
+                    <NumericUpDown Minimum="1" Maximum="36500" Value="{Binding BucketDefaultDays}" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="toolbar-btn-accent" Content="Save Bucket Default" VerticalAlignment="Bottom" Command="{Binding SaveBucketDefaultLockCommand}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 2: Automated Local Object Lock Retention Rules on Upload -->
+      <TabItem Header="Auto-Retention Upload Rules">
+        <DockPanel Margin="8">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+            <Button Classes="mini-btn" Content="+ Add Auto-Lock Rule" Command="{Binding AddAutoRuleCommand}" />
+            <Button Classes="toolbar-btn-accent" Content="Save Upload Rules" Command="{Binding SaveAutoRulesCommand}" />
+          </StackPanel>
+
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding AutoRules}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditableObjectLockRuleRow">
+                  <Grid ColumnDefinitions="32,140,115,130,90,90,Auto" ColumnSpacing="6" Margin="0,3">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Classes="compact" Text="{Binding Pattern}" PlaceholderText="*.pdf;*.zip" />
+                    <TextBox Grid.Column="2" Classes="compact" Text="{Binding BucketFilter}" PlaceholderText="Any bucket" />
+                    <ComboBox Grid.Column="3"
+                              ItemsSource="{Binding $parent[Window].((vm:ObjectLockDialogViewModel)DataContext).RetentionModes}"
+                              SelectedItem="{Binding Mode}"
+                              HorizontalAlignment="Stretch" />
+                    <NumericUpDown Grid.Column="4" Minimum="1" Maximum="36500" Value="{Binding RetentionDays}" />
+                    <CheckBox Grid.Column="5" Content="Hold" IsChecked="{Binding ApplyLegalHold}" VerticalAlignment="Center" />
+                    <Button Grid.Column="6" Classes="mini-btn" Content="✕"
+                            Command="{Binding $parent[Window].((vm:ObjectLockDialogViewModel)DataContext).RemoveAutoRuleCommand}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

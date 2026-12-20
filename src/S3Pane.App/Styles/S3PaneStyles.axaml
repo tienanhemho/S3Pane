@@ -1,0 +1,145 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:avaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit">
+
+  <!-- Soft ergonomic window & primary surface defaults -->
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource S3WindowBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+
+  <Style Selector="Menu">
+    <Setter Property="Background" Value="{DynamicResource S3ChromeBarBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+
+  <Style Selector="Border.chrome-bar">
+    <Setter Property="Background" Value="{DynamicResource S3ChromeBarBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+  </Style>
+
+  <Style Selector="Border.panel-header">
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="Background" Value="{DynamicResource S3PanelHeaderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+  </Style>
+
+  <Style Selector="TreeDataGrid">
+    <Setter Property="Background" Value="{DynamicResource S3WindowBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+
+  <Style Selector="TreeDataGridColumnHeader">
+    <Setter Property="Background" Value="{DynamicResource S3PanelHeaderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumHighBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+  </Style>
+
+  <Style Selector="avaloniaEdit|TextEditor">
+    <Setter Property="Background" Value="{DynamicResource S3InputBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+
+  <Style Selector="Button.toolbar-btn">
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource S3ControlBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource S3ControlHoverBrush}" />
+  </Style>
+
+  <Style Selector="Button.toolbar-btn-accent">
+    <Setter Property="Padding" Value="11,5" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="{DynamicResource S3AccentButtonBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource S3AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.toolbar-btn-accent:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource S3AccentButtonHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource S3AccentForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Button.mini-btn">
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Background" Value="{DynamicResource S3ControlBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Button.mini-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource S3ControlHoverBrush}" />
+  </Style>
+
+  <Style Selector="Border.provider-badge">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="5,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBox.compact">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Prevent Avalonia Fluent default ProgressBar MinWidth=200 from overflowing narrow grid columns/toolbars -->
+  <Style Selector="ProgressBar">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+
+  <!-- Compact high-density list style for Headers, Event Log, Transfer Queue, and Versions -->
+  <Style Selector="ListBox.compact-list">
+    <Setter Property="Background" Value="{DynamicResource S3WindowBackgroundBrush}" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+
+  <Style Selector="ListBox.compact-list ListBoxItem">
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3RowSeparatorBrush}" />
+  </Style>
+
+  <!-- Clearly dimmed disabled state for toolbar and mini buttons -->
+  <Style Selector="Button.toolbar-btn:disabled, Button.mini-btn:disabled, Button.toolbar-btn-accent:disabled">
+    <Setter Property="Opacity" Value="0.38" />
+  </Style>
+
+  <!-- Subtle column header bar above compact inspector lists -->
+  <Style Selector="Border.list-col-header">
+    <Setter Property="Background" Value="{DynamicResource S3ChromeBarBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource S3BorderSubtleBrush}" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+
+  <!-- Interactive clickable bucket rows in Account Explorer -->
+  <Style Selector="Border.bucket-row">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Border.bucket-row > Border.bucket-hover-surface">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+
+  <Style Selector="Border.bucket-row:pointerover > Border.bucket-hover-surface">
+    <Setter Property="Background" Value="#1C5B8DEF" />
+  </Style>
+</Styles>
