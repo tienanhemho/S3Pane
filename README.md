@@ -19,7 +19,7 @@ Built on **.NET 10 LTS** + **Avalonia 12** (Skia GPU rendering — **zero WebVie
 
 **S3Pane** delivers enterprise-grade S3 and object storage management without artificial account limits, thread caps, or paid add-ons — combining **unlimited simultaneous multi-account connections** (including built-in **This PC** local filesystem), a **Dual-Pane Split Workspace**, **Zero-Disk Cross-Account RAM Streaming**, and a **Zero-Trust 6-Gate Security Model** for thumbnails and file viewing.
 
-100% open-source dependency stack (**MIT** and **Apache-2.0** licenses only).
+Free and open-source under **GNU GPL v3.0 or later** (`GPL-3.0-or-later`), built exclusively with open-source third-party libraries (no proprietary SDKs).
 
 ---
 
